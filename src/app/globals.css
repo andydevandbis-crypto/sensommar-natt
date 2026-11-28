@@ -702,3 +702,276 @@ html { scrollbar-gutter: stable; }
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* === MÖRK VY (data-theme="dark") === */
+html[data-theme="dark"],
+html[data-theme="dark"] body {
+  background: #0d1117 !important;
+  color: #e6edf3 !important;
+  color-scheme: dark;
+}
+
+html[data-theme="dark"] .topbar,
+html[data-theme="dark"] .ov-subbar,
+html[data-theme="dark"] .tr-subbar,
+html[data-theme="dark"] .pa-subbar,
+html[data-theme="dark"] .dk-subbar,
+html[data-theme="dark"] .mp-subbar,
+html[data-theme="dark"] .mp-toolbar,
+html[data-theme="dark"] .mp-dock,
+html[data-theme="dark"] .tr-scenario-bar,
+html[data-theme="dark"] .tr-tool-rail,
+html[data-theme="dark"] .tr-info-panel,
+html[data-theme="dark"] .ov-panel,
+html[data-theme="dark"] .pa-panel,
+html[data-theme="dark"] .dk-panel,
+html[data-theme="dark"] .pa-source-add,
+html[data-theme="dark"] .ov-todo-add,
+html[data-theme="dark"] .mp-play-container,
+html[data-theme="dark"] .mp-history-panel {
+  background: #161b22 !important;
+  color: #e6edf3 !important;
+  border-color: #30363d !important;
+}
+
+html[data-theme="dark"] .ov-btn,
+html[data-theme="dark"] .tr-btn,
+html[data-theme="dark"] .mp-btn,
+html[data-theme="dark"] .mp-tb-btn,
+html[data-theme="dark"] .pa-btn,
+html[data-theme="dark"] .pa-btn-dash,
+html[data-theme="dark"] .dk-btn,
+html[data-theme="dark"] .ov-filter-btn,
+html[data-theme="dark"] .topbar-actions button,
+html[data-theme="dark"] .mp-history-toggle,
+html[data-theme="dark"] .mp-option-card {
+  background: #21262d !important;
+  color: #e6edf3 !important;
+  border-color: #30363d !important;
+}
+
+html[data-theme="dark"] .ov-btn:hover,
+html[data-theme="dark"] .tr-btn:hover,
+html[data-theme="dark"] .mp-btn:hover,
+html[data-theme="dark"] .mp-tb-btn:hover:not(:disabled),
+html[data-theme="dark"] .pa-btn:hover,
+html[data-theme="dark"] .dk-btn:hover,
+html[data-theme="dark"] .topbar-actions button:hover,
+html[data-theme="dark"] .mp-option-card:hover {
+  background: #30363d !important;
+}
+
+html[data-theme="dark"] .ov-btn-primary,
+html[data-theme="dark"] .tr-btn-primary,
+html[data-theme="dark"] .mp-tb-primary,
+html[data-theme="dark"] .pa-btn-primary,
+html[data-theme="dark"] .dk-btn-primary,
+html[data-theme="dark"] .ov-filter-btn.is-active,
+html[data-theme="dark"] .tr-tool.is-active,
+html[data-theme="dark"] .ov-todo-item.is-done .ov-todo-check {
+  background: #f0f6fc !important;
+  color: #0d1117 !important;
+  border-color: #f0f6fc !important;
+}
+
+html[data-theme="dark"] input,
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea,
+html[data-theme="dark"] .mp-tb-select,
+html[data-theme="dark"] .pa-shell input,
+html[data-theme="dark"] .pa-shell select,
+html[data-theme="dark"] .pa-shell textarea,
+html[data-theme="dark"] .dk-layout input,
+html[data-theme="dark"] .dk-layout select,
+html[data-theme="dark"] .dk-layout textarea,
+html[data-theme="dark"] .ov-todo-add input,
+html[data-theme="dark"] .ov-todo-add select {
+  background: #0d1117 !important;
+  color: #e6edf3 !important;
+  border-color: #30363d !important;
+}
+
+html[data-theme="dark"] .ov-pill,
+html[data-theme="dark"] .tr-pill,
+html[data-theme="dark"] .mp-pill,
+html[data-theme="dark"] .pa-pill,
+html[data-theme="dark"] .dk-pill,
+html[data-theme="dark"] .pa-chip,
+html[data-theme="dark"] .pa-chip-add {
+  background: #21262d !important;
+  color: #c9d1d9 !important;
+  border-color: #30363d !important;
+}
+
+html[data-theme="dark"] .dk-cluster-card,
+html[data-theme="dark"] .pa-person-item.is-active,
+html[data-theme="dark"] .pa-person-item:hover {
+  background: #161b22 !important;
+  color: #e6edf3 !important;
+  border-color: #30363d !important;
+}
+
+html[data-theme="dark"] .dk-cluster-card.is-known {
+  background: #12161c !important;
+  color: #8b949e !important;
+}
+
+html[data-theme="dark"] .dk-table tbody tr:hover {
+  background: #161b22 !important;
+}
+
+html[data-theme="dark"] .tr-canvas-wrap,
+html[data-theme="dark"] .mp-main {
+  background:
+    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / 40px 40px,
+    #0d1117 !important;
+}
+
+html[data-theme="dark"] .tr-node {
+  background: #161b22 !important;
+  color: #e6edf3 !important;
+  border-color: #30363d !important;
+}
+
+html[data-theme="dark"] .tr-node--person {
+  border-color: #8b949e !important;
+}
+
+html[data-theme="dark"] .tr-node--note {
+  background: #2b2410 !important;
+  color: #f2e5b5 !important;
+  border-color: #5c4d1e !important;
+}
+
+html[data-theme="dark"] .tr-link-dot {
+  fill: #161b22 !important;
+  stroke: #e6edf3 !important;
+}
+
+html[data-theme="dark"] .tr-scenario-tab,
+html[data-theme="dark"] .tr-scenario-add,
+html[data-theme="dark"] .dk-tab,
+html[data-theme="dark"] .tr-tool,
+html[data-theme="dark"] .pa-btn-ghost,
+html[data-theme="dark"] .dk-btn-ghost,
+html[data-theme="dark"] .ov-todo-delete,
+html[data-theme="dark"] .mp-history-close {
+  color: #8b949e !important;
+}
+
+html[data-theme="dark"] .tr-scenario-tab.is-active,
+html[data-theme="dark"] .dk-tab.is-active,
+html[data-theme="dark"] .tr-tool:hover {
+  color: #f0f6fc !important;
+}
+
+/* === LJUSARE TEXT & KONTRAST I MÖRK VY === */
+html[data-theme="dark"] .topbar,
+html[data-theme="dark"] .topbar a,
+html[data-theme="dark"] .topbar button,
+html[data-theme="dark"] .ov-subbar,
+html[data-theme="dark"] .tr-subbar,
+html[data-theme="dark"] .pa-subbar,
+html[data-theme="dark"] .dk-subbar,
+html[data-theme="dark"] .mp-subbar,
+html[data-theme="dark"] .tr-crumb,
+html[data-theme="dark"] .pa-crumb,
+html[data-theme="dark"] .dk-crumb,
+html[data-theme="dark"] .ov-crumb,
+html[data-theme="dark"] .mp-crumb {
+  color: #e6edf3 !important;
+}
+
+html[data-theme="dark"] .topbar a,
+html[data-theme="dark"] .tr-scenario-tab,
+html[data-theme="dark"] .dk-tab,
+html[data-theme="dark"] .tr-tool,
+html[data-theme="dark"] .pa-btn-ghost,
+html[data-theme="dark"] .dk-btn-ghost,
+html[data-theme="dark"] .ov-todo-delete,
+html[data-theme="dark"] .mp-history-close,
+html[data-theme="dark"] .pa-person-item {
+  color: #c9d1d9 !important;
+}
+
+html[data-theme="dark"] .topbar a:hover,
+html[data-theme="dark"] .topbar a.is-active,
+html[data-theme="dark"] .tr-scenario-tab.is-active,
+html[data-theme="dark"] .dk-tab.is-active,
+html[data-theme="dark"] .tr-tool:hover,
+html[data-theme="dark"] .pa-person-item.is-active,
+html[data-theme="dark"] .pa-person-item:hover {
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] input::placeholder,
+html[data-theme="dark"] textarea::placeholder {
+  color: #9da7b3 !important;
+  opacity: 1;
+}
+
+html[data-theme="dark"] h1,
+html[data-theme="dark"] h2,
+html[data-theme="dark"] h3,
+html[data-theme="dark"] h4,
+html[data-theme="dark"] label,
+html[data-theme="dark"] th {
+  color: #f0f6fc !important;
+}
+
+/* === Tydligare boxar och hjälptexter i mörk vy === */
+html[data-theme="dark"] input,
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea,
+html[data-theme="dark"] .mp-tb-select,
+html[data-theme="dark"] .pa-shell input,
+html[data-theme="dark"] .pa-shell select,
+html[data-theme="dark"] .pa-shell textarea,
+html[data-theme="dark"] .dk-layout input,
+html[data-theme="dark"] .dk-layout select,
+html[data-theme="dark"] .dk-layout textarea,
+html[data-theme="dark"] .ov-todo-add input,
+html[data-theme="dark"] .ov-todo-add select {
+  background: #161b22 !important;
+  color: #ffffff !important;
+  border-color: #6e7681 !important;
+}
+
+html[data-theme="dark"] input:focus,
+html[data-theme="dark"] select:focus,
+html[data-theme="dark"] textarea:focus {
+  background: #1c2128 !important;
+  color: #ffffff !important;
+  border-color: #c9d1d9 !important;
+  outline: none;
+}
+
+html[data-theme="dark"] .pa-shell input[readonly] {
+  background: #12161c !important;
+  color: #c9d1d9 !important;
+  border-color: #484f58 !important;
+}
+
+html[data-theme="dark"] .pa-hint,
+html[data-theme="dark"] .pa-help,
+html[data-theme="dark"] small {
+  color: #b1bac4 !important;
+}
+
+/* === LÄSBAR TEXT INNE I TRÄDKORT I MÖRK VY === */
+html[data-theme="dark"] .tr-node,
+html[data-theme="dark"] .tr-node div,
+html[data-theme="dark"] .tr-node span,
+html[data-theme="dark"] .tr-node a {
+  color: #f0f6fc !important;
+}
+
+html[data-theme="dark"] .tr-node.is-known {
+  background: #0f2924 !important;
+  border-color: #2dd4bf !important;
+}
+
+html[data-theme="dark"] .tr-node.is-selected {
+  border-color: #ffffff !important;
+}

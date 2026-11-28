@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Topbar } from "@/components/Topbar";
@@ -310,9 +310,11 @@ function getPersonLabel(rec: ExtendedAktRecord): string {
 export default function PersonsClient({
   initialRecords,
   initialError,
+  initialId = null,
 }: {
   initialRecords: AktRecord[];
   initialError: string | null;
+  initialId?: string | null;
 }) {
   const normalizedInitial = useMemo(() => {
     const cleaned: ExtendedAktRecord[] = initialRecords.map((rec, idx) => {
@@ -328,13 +330,37 @@ export default function PersonsClient({
     return cleaned;
   }, [initialRecords]);
 
+  const resolveInitialRecord = (list: ExtendedAktRecord[], rawId: string | null | undefined): ExtendedAktRecord | null => {
+    if (list.length === 0) return null;
+    if (rawId) {
+      const trimmed = String(rawId).trim();
+      const num = Number(trimmed);
+      if (Number.isFinite(num) && num > 0) {
+        const byNum = list.find((r) => Number(r.id) === num);
+        if (byNum) return byNum;
+      }
+      const bySn = list.find((r) => String(r.personId ?? "").trim().toLowerCase() === trimmed.toLowerCase());
+      if (bySn) return bySn;
+    }
+    return list[0];
+  };
+
+  const initialMatched = resolveInitialRecord(normalizedInitial, initialId);
   const [records, setRecords] = useState<ExtendedAktRecord[]>(normalizedInitial);
-  const [selectedId, setSelectedId] = useState<number>(normalizedInitial[0]?.id ?? 1);
+  const [selectedId, setSelectedId] = useState<number>(initialMatched?.id ?? normalizedInitial[0]?.id ?? 1);
   const [draft, setDraft] = useState<ExtendedAktRecord | null>(
-    normalizedInitial[0]
-      ? sortActChronologically(JSON.parse(JSON.stringify(normalizedInitial[0])))
+    initialMatched
+      ? sortActChronologically(JSON.parse(JSON.stringify(initialMatched)))
       : null
   );
+
+  useEffect(() => {
+    if (!initialId) return;
+    const target = resolveInitialRecord(records, initialId);
+    if (target && target.id !== selectedId) {
+      setSelectedId(target.id);
+    }
+  }, [initialId, records, selectedId]);
   const [viewMode, setViewMode] = useState<"edit" | "card">("edit");
   const [saving, setSaving] = useState(false);
   const [hasPendingSave, setHasPendingSave] = useState(false);
@@ -349,6 +375,9 @@ export default function PersonsClient({
   const [editingCluster, setEditingCluster] = useState(false);
   const [newResidentChip, setNewResidentChip] = useState<Record<string, string>>({});
   const [editingResidentId, setEditingResidentId] = useState<string | null>(null);
+  const [relSearch, setRelSearch] = useState<Record<string, string>>({});
+  const [relOpenId, setRelOpenId] = useState<string | null>(null);
+  const [relMenuPos, setRelMenuPos] = useState<{ top: number; left: number; width: number }>({ top: 0, left: 0, width: 300 });
 
   const [srcNamn, setSrcNamn] = useState("");
   const [srcTyp, setSrcTyp] = useState("Kyrkobok");
@@ -563,15 +592,23 @@ export default function PersonsClient({
     );
   };
 
-  const handleDeleteCurrentPerson = async () => {
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+
+  useEffect(() => {
+    setDeleteConfirmOpen(false);
+    setDeleteConfirmText("");
+  }, [selectedId]);
+
+  const executeDeleteCurrentPerson = async () => {
     if (!draft) return;
-    const label = getPersonLabel(draft);
-    if (
-      typeof window !== "undefined" &&
-      !window.confirm(`Vill du ta bort personakten "${label}" (${cleanSnCode(draft.personId, draft.id)})?`)
-    ) {
+    if (deleteConfirmText.trim() !== "RADERA") {
+      setStatusMsg('Skriv RADERA för att bekräfta borttagning av personakten');
       return;
     }
+
+    const label = getPersonLabel(draft);
+    const code = cleanSnCode(draft.personId, draft.id);
 
     const sb = getSupabase();
     if (sb) {
@@ -587,6 +624,8 @@ export default function PersonsClient({
 
     const remaining = records.filter((r) => r.id !== draft.id);
     setRecords(remaining);
+    setDeleteConfirmOpen(false);
+    setDeleteConfirmText("");
     const nextRec = remaining[0] ?? null;
     skipNextAutoSave.current = true;
     if (nextRec) {
@@ -595,7 +634,7 @@ export default function PersonsClient({
     } else {
       setDraft(null);
     }
-    setStatusMsg(`Personakt "${label}" borttagen`);
+    setStatusMsg(`Personakt "${label}" (${code}) borttagen`);
   };
 
   const handleFileSelected = (
@@ -940,14 +979,47 @@ export default function PersonsClient({
           </span>
         )}
         <span className="pa-spacer" />
-        {draft && (
+        {draft && !deleteConfirmOpen && (
           <button
             type="button"
             className="pa-btn-ghost"
-            onClick={() => void handleDeleteCurrentPerson()}
+            onClick={() => {
+              setDeleteConfirmOpen(true);
+              setDeleteConfirmText("");
+            }}
           >
             Ta bort akt
           </button>
+        )}
+        {draft && deleteConfirmOpen && (
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <input
+              type="text"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              placeholder='Skriv "RADERA"'
+              aria-label='Skriv "RADERA" för att bekräfta borttagning'
+              style={{ width: 110, padding: "4px 8px", fontSize: 12 }}
+            />
+            <button
+              type="button"
+              className="pa-btn-ghost"
+              disabled={deleteConfirmText.trim() !== "RADERA"}
+              onClick={() => void executeDeleteCurrentPerson()}
+            >
+              Bekräfta radering
+            </button>
+            <button
+              type="button"
+              className="pa-btn-ghost"
+              onClick={() => {
+                setDeleteConfirmOpen(false);
+                setDeleteConfirmText("");
+              }}
+            >
+              Avbryt
+            </button>
+          </span>
         )}
         <button
           type="button"
@@ -1518,7 +1590,7 @@ export default function PersonsClient({
                     <tr>
                       <th>Typ</th>
                       <th>Datum</th>
-                      <th>Datumtyp</th>
+                      <th>Till</th>
                       <th>Ort / församling</th>
                       <th>Källa</th>
                       <th>Dokument</th>
@@ -2029,10 +2101,8 @@ export default function PersonsClient({
                   <thead>
                     <tr>
                       <th>Roll</th>
-                      <th>Person</th>
-                      <th>Koppla befintlig</th>
+                      <th colSpan={2}>Personakt (sök &amp; välj befintlig)</th>
                       <th>Typ</th>
-                      <th>År</th>
                       <th>Källa &amp; dokument</th>
                       <th />
                     </tr>
@@ -2042,6 +2112,18 @@ export default function PersonsClient({
                       const isLegacySibling =
                         rel.roll === "Syskon" ||
                         !(ROLE_OPTIONS as readonly string[]).includes(rel.roll);
+                      const candidates = records.filter((r) => r.id !== draft.id);
+                      const rawQuery = relSearch[rel.id] ?? "";
+                      const q = rawQuery.trim().toLowerCase();
+                      const filtered = q
+                        ? candidates.filter((r) => {
+                            const lbl = getPersonLabel(r).toLowerCase();
+                            const sn = cleanSnCode(r.personId, r.id).toLowerCase();
+                            return lbl.includes(q) || sn.includes(q);
+                          })
+                        : candidates;
+                      const isOpen = relOpenId === rel.id;
+
                       return (
                         <tr key={rel.id}>
                           <td>
@@ -2067,38 +2149,104 @@ export default function PersonsClient({
                               ))}
                             </select>
                           </td>
-                          <td>
+                          <td colSpan={2}>
                             <input
                               style={thickControlStyle}
                               type="text"
                               autoComplete="off"
-                              value={rel.person}
-                              placeholder="Namn..."
-                              onChange={(e) =>
-                                setDraft({
-                                  ...draft,
-                                  relationer: draft.relationer.map((x) =>
-                                    x.id === rel.id ? { ...x, person: e.target.value } : x
-                                  ),
-                                })
-                              }
+                              value={rawQuery}
+                              placeholder="Sök befintlig personakt..."
+                              onFocus={(e) => {
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                setRelMenuPos({
+                                  top: rect.bottom + 4,
+                                  left: rect.left,
+                                  width: Math.max(rect.width, 300),
+                                });
+                                setRelOpenId(rel.id);
+                              }}
+                              onBlur={() => {
+                                setTimeout(() => {
+                                  setRelOpenId((curr) => (curr === rel.id ? null : curr));
+                                }, 150);
+                              }}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                setRelMenuPos({
+                                  top: rect.bottom + 4,
+                                  left: rect.left,
+                                  width: Math.max(rect.width, 300),
+                                });
+                                setRelSearch((prev) => ({ ...prev, [rel.id]: val }));
+                                setRelOpenId(rel.id);
+                                if (!val.trim()) {
+                                  setDraft({
+                                    ...draft,
+                                    relationer: draft.relationer.map((x) =>
+                                      x.id === rel.id ? { ...x, person: "", kalla: "" } : x
+                                    ),
+                                  });
+                                }
+                              }}
                             />
-                          </td>
-                          <td>
-                            <select
-                              style={thickControlStyle}
-                              value=""
-                              onChange={(e) => handleLinkExistingPerson(rel.id, e.target.value)}
-                            >
-                              <option value="">Välj personakt...</option>
-                              {records
-                                .filter((r) => r.id !== draft.id)
-                                .map((r) => (
-                                  <option key={r.id} value={r.id}>
-                                    {cleanSnCode(r.personId, r.id)} · {getPersonLabel(r)}
-                                  </option>
-                                ))}
-                            </select>
+                            {isOpen && (
+                              <div
+                                style={{
+                                  position: "fixed",
+                                  top: `${relMenuPos.top}px`,
+                                  left: `${relMenuPos.left}px`,
+                                  width: `${relMenuPos.width}px`,
+                                  backgroundColor: "#ffffff",
+                                  border: "1px solid #d1d5db",
+                                  borderRadius: "6px",
+                                  boxShadow: "0 10px 25px rgba(0,0,0,0.16)",
+                                  zIndex: 9999,
+                                }}
+                              >
+                                {filtered.length > 0 ? (
+                                  filtered.map((r) => {
+                                    const lbl = getPersonLabel(r);
+                                    const sn = cleanSnCode(r.personId, r.id);
+                                    return (
+                                      <button
+                                        key={r.id}
+                                        type="button"
+                                        onMouseDown={(e) => {
+                                          e.preventDefault();
+                                          handleLinkExistingPerson(rel.id, String(r.id));
+                                          setRelSearch((prev) => ({
+                                            ...prev,
+                                            [rel.id]: `${lbl} (${sn})`,
+                                          }));
+                                          setRelOpenId(null);
+                                        }}
+                                        style={{
+                                          display: "flex",
+                                          justifyContent: "space-between",
+                                          alignItems: "center",
+                                          width: "100%",
+                                          padding: "7px 10px",
+                                          border: "none",
+                                          borderBottom: "1px solid #f3f4f6",
+                                          backgroundColor: "#ffffff",
+                                          textAlign: "left",
+                                          cursor: "pointer",
+                                          fontSize: "12px",
+                                        }}
+                                      >
+                                        <span>{lbl}</span>
+                                        <span className="pa-mono pa-muted">{sn}</span>
+                                      </button>
+                                    );
+                                  })
+                                ) : (
+                                  <div style={{ padding: "8px 10px", fontSize: "12px", color: "#6b7280" }}>
+                                    Ingen befintlig personakt matchar
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </td>
                           <td>
                             <select
@@ -2118,24 +2266,6 @@ export default function PersonsClient({
                               <option>Styv</option>
                               <option>Okänd</option>
                             </select>
-                          </td>
-                          <td>
-                            <input
-                              className="pa-mono"
-                              style={thickControlStyle}
-                              type="text"
-                              autoComplete="off"
-                              value={rel.ar}
-                              placeholder="ÅÅÅÅ"
-                              onChange={(e) =>
-                                setDraft({
-                                  ...draft,
-                                  relationer: draft.relationer.map((x) =>
-                                    x.id === rel.id ? { ...x, ar: e.target.value } : x
-                                  ),
-                                })
-                              }
-                            />
                           </td>
                           <td>
                             <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
