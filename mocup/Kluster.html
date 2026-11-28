@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sensommarnatt · DNA-kluster · Yvonne Margareta Viberg</title>
+<style>
+  :root{
+    --bg:#ffffff; --bg-soft:#fafafa;
+    --line:#e3e3e3; --line-strong:#c8c8c8;
+    --ink:#111111; --ink-2:#555555; --ink-3:#8c8c8c;
+    --accent:#0d5c66; --warn:#8a5a00; --known:#8c8c8c;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font:14px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+  a{color:var(--accent)}
+  .mono{font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+
+  /* TOPPBAR */
+  .topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:28px;height:56px;padding:0 24px;background:var(--bg);border-bottom:1px solid var(--line)}
+  .brand{font-size:11px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;white-space:nowrap}
+  .brand span{color:var(--ink-3);font-weight:400;letter-spacing:.14em;margin-left:10px}
+  .nav{display:flex;gap:22px;margin-left:8px}
+  .nav a{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);text-decoration:none;padding:18px 0;border-bottom:2px solid transparent}
+  .nav a:hover{color:var(--ink)}
+  .nav a.is-active{color:var(--ink);border-bottom-color:var(--ink)}
+  .topbar-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+
+  /* SUBBAR */
+  .subbar{border-bottom:1px solid var(--line);background:var(--bg-soft);padding:10px 24px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .crumb{font-size:12px;color:var(--ink-3);letter-spacing:.02em}
+  .crumb b{color:var(--ink);font-weight:500}
+  .crumb .sep{margin:0 8px;color:var(--line-strong)}
+  .pill{display:inline-flex;align-items:center;gap:7px;height:22px;padding:0 9px;border:1px solid var(--line-strong);border-radius:2px;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2);background:var(--bg)}
+  .pill::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ink-3)}
+  .pill--dna::before{background:var(--accent)}
+  .pill--known::before{background:var(--known)}
+  .subbar .spacer{margin-left:auto}
+
+  /* KNAPPAR */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border:1px solid var(--line-strong);background:var(--bg);border-radius:2px;cursor:pointer;font:500 13px var(--sans);color:var(--ink);text-decoration:none;white-space:nowrap}
+  .btn:hover{background:var(--bg-soft)}
+  .btn-primary{background:var(--ink);border-color:var(--ink);color:#fff}
+  .btn-primary:hover{background:#000}
+  .btn-ghost{border:0;background:none;cursor:pointer;padding:4px 6px;font-size:12px;color:var(--ink-3);border-radius:2px}
+  .btn-ghost:hover{background:var(--bg-soft);color:var(--ink)}
+
+  /* LAYOUT */
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:56px;max-width:1280px;margin:0 auto;padding:36px 24px 120px}
+  @media (max-width:920px){.layout{grid-template-columns:1fr;gap:36px;padding-bottom:72px}.col-side{position:static !important}.nav{display:none}}
+
+  /* SEKTIONER */
+  .section{padding:32px 0;border-top:1px solid var(--line)}
+  .section:first-child{padding-top:0;border-top:0}
+  .section-head{display:flex;align-items:baseline;gap:14px;margin-bottom:6px}
+  .section-num{font:11px/1 var(--mono);color:var(--ink-3);letter-spacing:.08em;padding-top:2px}
+  .section-title{font-size:12.5px;font-weight:600;letter-spacing:.16em;text-transform:uppercase}
+  .section-desc{font-size:12.5px;color:var(--ink-3);margin:0 0 22px 0;max-width:62ch}
+
+  /* TABELL */
+  .table{width:100%;border-collapse:collapse;font-size:13px}
+  .table th{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line-strong);font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);white-space:nowrap}
+  .table td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+  .table tbody tr:hover{background:#fcfcfc}
+  .table td.right,.table th.right{text-align:right}
+  .table .muted{color:var(--ink-3)}
+  .table-wrap{overflow-x:auto;margin-bottom:18px}
+  tr.is-known td{color:var(--ink-3)}
+  tr.is-known td:first-child{color:var(--ink-3)}
+
+  /* KLUSTERKORT */
+  .cluster-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:22px}
+  .cluster-card{border:1px solid var(--line);border-radius:2px;padding:16px;background:var(--bg);display:flex;flex-direction:column;gap:10px}
+  .cluster-card.is-known{border-style:dashed;background:var(--bg-soft);color:var(--ink-3)}
+  .cluster-card-top{display:flex;align-items:baseline;gap:10px}
+  .cluster-card-num{font:11px/1 var(--mono);color:var(--ink-3);letter-spacing:.1em}
+  .cluster-card-name{font-size:12.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase}
+  .cluster-card.is-known .cluster-card-name{color:var(--ink-3)}
+  .cluster-card-status{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);margin-left:auto}
+  .cluster-card-stat{display:flex;justify-content:space-between;font-size:12.5px;padding-top:8px;border-top:1px solid var(--line)}
+  .cluster-card-stat:first-of-type{border-top:0;padding-top:0}
+  .cluster-card-stat b{font-weight:500}
+  .cluster-card-bar{height:3px;background:#ececec;position:relative;overflow:hidden;margin-top:4px}
+  .cluster-card-bar i{position:absolute;inset:0 auto 0 0;background:var(--ink)}
+  .cluster-card.is-known .cluster-card-bar i{background:var(--ink-3)}
+
+  /* FANOR */
+  .tabs{display:flex;gap:0;border-bottom:1px solid var(--line-strong);margin-bottom:24px;overflow-x:auto}
+  .tab{background:none;border:0;border-bottom:2px solid transparent;padding:12px 18px;cursor:pointer;font:500 12px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);white-space:nowrap;display:flex;align-items:center;gap:8px}
+  .tab:hover{color:var(--ink)}
+  .tab.is-active{color:var(--ink);border-bottom-color:var(--ink)}
+  .tab .tab-count{font-family:var(--mono);font-size:10.5px;color:var(--ink-3)}
+  .tab .tab-badge{font-size:9.5px;letter-spacing:.08em;padding:2px 6px;border:1px solid var(--line-strong);border-radius:2px;color:var(--ink-3)}
+  .tab.is-active .tab-badge{color:var(--ink-2)}
+
+  /* KLUSTERPANEL */
+  .cluster-panel[hidden]{display:none}
+  .cluster-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:22px;flex-wrap:wrap}
+  .cluster-panel-title{font-size:15px;font-weight:600;margin:0 0 4px 0}
+  .cluster-panel-meta{font-size:12.5px;color:var(--ink-3);margin:0}
+  .cluster-actions{display:flex;gap:8px}
+
+  .stats-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0;border:1px solid var(--line);border-radius:2px;margin-bottom:24px}
+  .stat{padding:14px 16px;border-right:1px solid var(--line)}
+  .stat:last-child{border-right:0}
+  .stat-label{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);margin-bottom:6px}
+  .stat-value{font-size:18px;font-weight:500;font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .stat-value small{font-size:11px;color:var(--ink-3);font-weight:400;margin-left:3px}
+
+  /* EFTERNAMN */
+  .surname-list{list-style:none;margin:0 0 24px 0;padding:0}
+  .surname-item{display:grid;grid-template-columns:140px 1fr 40px;gap:14px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+  .surname-item:last-child{border-bottom:0}
+  .surname-name{font-weight:500}
+  .surname-bar{height:3px;background:#ececec;position:relative;overflow:hidden}
+  .surname-bar i{position:absolute;inset:0 auto 0 0;background:var(--ink)}
+  .surname-count{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);text-align:right}
+
+  /* ANTECKNING */
+  .field{display:flex;flex-direction:column;min-width:0}
+  label,.lbl{display:block;margin-bottom:6px;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+  input,select,textarea{width:100%;height:36px;padding:8px 10px;font:inherit;font-size:13.5px;color:var(--ink);background:var(--bg);border:1px solid var(--line-strong);border-radius:2px;font-family:var(--sans)}
+  textarea{height:auto;min-height:76px;resize:vertical;line-height:1.6}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ink);box-shadow:0 0 0 3px rgba(17,17,17,.06)}
+  input::placeholder,textarea::placeholder{color:#b3b3b3}
+  select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--ink-3) 50%),linear-gradient(135deg,var(--ink-3) 50%,transparent 50%);background-position:calc(100% - 15px) 15px,calc(100% - 10px) 15px;background-size:5px 5px;background-repeat:no-repeat;padding-right:28px}
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+  .hint{font-size:11px;color:var(--ink-3);margin-top:5px}
+
+  /* SIDOPANEL */
+  .col-side{position:sticky;top:80px;align-self:start;display:flex;flex-direction:column;gap:16px}
+  .panel{border:1px solid var(--line);border-radius:2px;padding:16px}
+  .panel-title{font-size:10.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);margin:0 0 14px 0}
+  .kv{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:12.5px}
+  .kv:first-of-type{border-top:0;padding-top:0}
+  .kv dt{color:var(--ink-3);margin:0}
+  .kv dd{margin:0;text-align:right}
+
+  .alert{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:12.5px;line-height:1.45}
+  .alert:first-of-type{border-top:0;padding-top:0}
+  .alert .dot{flex:0 0 auto;width:6px;height:6px;border-radius:50%;margin-top:6px;background:var(--warn)}
+  .alert .dot--ok{background:var(--accent)}
+  .alert a{font-size:12px;text-decoration:none;border-bottom:1px dotted currentColor;white-space:nowrap}
+
+  .checklist{list-style:none;margin:0;padding:0}
+  .checklist li{display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:12.5px;line-height:1.5}
+  .checklist li:first-child{border-top:0;padding-top:0}
+  .checklist input[type=checkbox]{margin-top:3px;accent-color:var(--ink)}
+  .checklist .done{color:var(--ink-3);text-decoration:line-through}
+
+  .form-actions{display:flex;gap:10px;justify-content:flex-end;padding-top:24px;border-top:1px solid var(--line);margin-top:32px}
+  .form-actions .left{margin-right:auto;font-size:12px;color:var(--ink-3);align-self:center}
+</style>
+</head>
+<body>
+
+<!-- TOPPBAR -->
+<header class="topbar">
+  <div class="brand">Sensommarnatt<span>Släktforskning</span></div>
+  <nav class="nav">
+    <a href="#">Översikt</a>
+    <a href="#" class="is-active">Personakter</a>
+    <a href="#">Källor</a>
+    <a href="#">DNA-kluster</a>
+    <a href="#">Träd</a>
+  </nav>
+  <div class="topbar-actions">
+    <button class="btn" type="button">Exportera</button>
+    <button class="btn btn-primary" type="button">Spara klassificering</button>
+  </div>
+</header>
+
+<!-- SUBBAR -->
+<div class="subbar">
+  <div class="crumb">
+    Personakter<span class="sep">/</span>Yvonne Margareta Viberg<span class="sep">/</span><b>DNA-kluster</b>
+  </div>
+  <span class="pill pill--dna">Kit MH-3J26N7</span>
+  <span class="pill">AutoClusters · 2026-11-26</span>
+  <span class="spacer"></span>
+  <span class="mono" style="color:var(--ink-3)">99 matchningar · 4 kluster</span>
+</div>
+
+<div class="layout">
+
+  <!-- HUVUDKOLUMN -->
+  <main class="col-main">
+
+    <!-- 01 ÖVERSIKT -->
+    <section class="section">
+      <div class="section-head">
+        <div class="section-num">01</div>
+        <h2 class="section-title">Klusteröversikt</h2>
+      </div>
+      <p class="section-desc">Kluster 1 är en känd gren och behandlas som referens. Analys och arbete sker i kluster 2, 3 och 4.</p>
+
+      <div class="cluster-grid">
+        <div class="cluster-card is-known">
+          <div class="cluster-card-top">
+            <span class="cluster-card-num">K1</span>
+            <span class="cluster-card-name">Känd gren</span>
+            <span class="cluster-card-status">Referens</span>
+          </div>
+          <div class="cluster-card-stat"><span>Matchningar</span><b class="mono">56</b></div>
+          <div class="cluster-card-stat"><span>cM-spann</span><b class="mono">80,7 – 298,9</b></div>
+          <div class="cluster-card-bar"><i style="width:57%"></i></div>
+        </div>
+
+        <div class="cluster-card">
+          <div class="cluster-card-top">
+            <span class="cluster-card-num">K2</span>
+            <span class="cluster-card-name">Ej namngivet</span>
+            <span class="cluster-card-status">Primär</span>
+          </div>
+          <div class="cluster-card-stat"><span>Matchningar</span><b class="mono">35</b></div>
+          <div class="cluster-card-stat"><span>cM-spann</span><b class="mono">81,1 – 318,2</b></div>
+          <div class="cluster-card-bar"><i style="width:35%"></i></div>
+        </div>
+
+        <div class="cluster-card">
+          <div class="cluster-card-top">
+            <span class="cluster-card-num">K3</span>
+            <span class="cluster-card-name">Ej namngivet</span>
+            <span class="cluster-card-status">Litet</span>
+          </div>
+          <div class="cluster-card-stat"><span>Matchningar</span><b class="mono">4</b></div>
+          <div class="cluster-card-stat"><span>cM-spann</span><b class="mono">80,7 – 102,2</b></div>
+          <div class="cluster-card-bar"><i style="width:4%"></i></div>
+        </div>
+
+        <div class="cluster-card">
+          <div class="cluster-card-top">
+            <span class="cluster-card-num">K4</span>
+            <span class="cluster-card-name">Ej namngivet</span>
+            <span class="cluster-card-status">Litet</span>
+          </div>
+          <div class="cluster-card-stat"><span>Matchningar</span><b class="mono">4</b></div>
+          <div class="cluster-card-stat"><span>cM-spann</span><b class="mono">80,1 – 123,9</b></div>
+          <div class="cluster-card-bar"><i style="width:4%"></i></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 KLUSTERDETALJ -->
+    <section class="section">
+      <div class="section-head">
+        <div class="section-num">02</div>
+        <h2 class="section-title">Klusterdetalj</h2>
+      </div>
+      <p class="section-desc">Toppmatchningar sorterade efter delad cM. Klicka på en matchning för att öppna den hos MyHeritage.</p>
+
+      <div class="tabs" role="tablist">
+        <button class="tab" data-cluster-tab="1" role="tab">
+          Kluster 1 <span class="tab-count">56</span> <span class="tab-badge">Känd</span>
+        </button>
+        <button class="tab is-active" data-cluster-tab="2" role="tab">
+          Kluster 2 <span class="tab-count">35</span>
+        </button>
+        <button class="tab" data-cluster-tab="3" role="tab">
+          Kluster 3 <span class="tab-count">4</span>
+        </button>
+        <button class="tab" data-cluster-tab="4" role="tab">
+          Kluster 4 <span class="tab-count">4</span>
+        </button>
+      </div>
+
+      <!-- K1 -->
+      <div class="cluster-panel" data-cluster-panel="1" hidden>
+        <div class="cluster-panel-head">
+          <div>
+            <h3 class="cluster-panel-title">Kluster 1 — Känd gren</h3>
+            <p class="cluster-panel-meta">Markerad som känd i personakten. Används som referens för att verifiera övriga kluster.</p>
+          </div>
+          <div class="cluster-actions">
+            <button class="btn" type="button">Visa i träd</button>
+          </div>
+        </div>
+        <div class="stats-row">
+          <div class="stat"><div class="stat-label">Matchningar</div><div class="stat-value">56</div></div>
+          <div class="stat"><div class="stat-label">cM-spann</div><div class="stat-value">80,7–298,9</div></div>
+          <div class="stat"><div class="stat-label">Största segment</div><div class="stat-value">75,4<small>cM</small></div></div>
+          <div class="stat"><div class="stat-label">Status</div><div class="stat-value" style="font-size:13px;font-family:var(--sans)">Känd</div></div>
+        </div>
+      </div>
+
+      <!-- K2 -->
+      <div class="cluster-panel" data-cluster-panel="2">
+        <div class="cluster-panel-head">
+          <div>
+            <h3 class="cluster-panel-title">Kluster 2 — Ej namngivet</h3>
+            <p class="cluster-panel-meta">Största okända klustret. 35 matchningar, samtliga med stark koppling till efternamnen Hedberg, Wallin, Hermansson och Beronius.</p>
+          </div>
+          <div class="cluster-actions">
+            <button class="btn" type="button">Föreslå gren</button>
+            <button class="btn" type="button">Visa i träd</button>
+          </div>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat"><div class="stat-label">Matchningar</div><div class="stat-value">35</div></div>
+          <div class="stat"><div class="stat-label">cM-spann</div><div class="stat-value">81,1–318,2</div></div>
+          <div class="stat"><div class="stat-label">Median cM</div><div class="stat-value">129,4</div></div>
+          <div class="stat"><div class="stat-label">Största segment</div><div class="stat-value">91,8<small>cM</small></div></div>
+        </div>
+
+        <h4 style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);margin:0 0 12px 0">Topp 10 matchningar</h4>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Namn</th><th class="right">Delad cM</th><th class="right">Största segment</th><th>MyHeritage-relation</th><th></th></tr></thead>
+            <tbody>
+              <tr><td>Bo Hedberg</td><td class="right mono">318,2</td><td class="right mono">39,6</td><td class="muted">1st cousin once removed – 2nd cousin</td><td class="right"><a class="btn-ghost" href="#" style="text-decoration:none">Öppna</a></td></tr>
+              <tr><td>Thomas Pettersson</td><td class="right mono">291,9</td><td class="right mono">53,0</td><td class="muted">1C1R – 2C</td><td class="right"><a class="btn-ghost" href="#" style="text-decoration:none">Öppna</a></td></tr>
+              <tr><td>Karl Nils Thomas Hedberg</td><td class="right mono">267,5</td><td class="right mono">39,6</td><td class="muted">1C1R – 2C</td><td class="right"><a class="btn-ghost" href="#" style="text-decoration:none">Öppna</a></td></tr>
+              <tr><td>Erik Lindberg</td><td class="right mono">258,7</td><td class="right mono">91,8</td><td class="muted">1C1R – 2C</td><td class="right"><a class="btn-ghost" href="#" style="text-decoration:none">Öppna</a></td></tr>
+              <tr><td>Malin Hernodh</td><td class="right mono">256,6</td><td class="right mono">62,5</td><td class="muted">1C1R – 2C1R</td><td class="right"><a class="btn-ghost" href="#" style="text-decoration:none">Öppna</a></td></tr>
+              <tr><td>Tobias Hedberg</td><td class="right mono">244,4</td><td class="right mono">29,8</td><td class="muted">1C1R – 2C1R</td><td class="right"><a class="btn-ghost" href="#" style="text-decoration:none">Öppna</a></td></tr>
+              <tr><td>Amanda Gidhammar</td><td class="right mono">230,3</td><td class="right mono">44,7</td><td class="muted">1C2R – 2C1R</td><td class="right"><a class="btn-ghost" href="#" style="text-decoration:none">Öppna</a></td></tr>
+              <tr><td>Charlott Andersson</td><td class="right mono">217,4</td><td class="right mono">29,9</td><td class="muted">1C2R – 2C1R</td><td class="right"><a class="btn-ghost" href="#" style="text-decoration:none">Öppna</a></td></tr>
+              <tr><td>Peter Axelsson</td><td class="right mono">216,3</td><td class="right mono">34,8</td><td class="muted">1C2R – 2C1R</td><td class="right"><a class="btn-ghost" href="#" style="text-decoration:none">Öppna</a></td></tr>
+              <tr><td>Katarina Johansson</td><td class="right mono">202,6</td><td class="right mono">40,8</td><td class="muted">2C – 2C1R</td><td class="right"><a class="btn-ghost" href="#" style="text-decoration:none">Öppna</a></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4 style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);margin:24px 0 12px 0">Efternamnsfördelning (topp)</h4>
+        <ul class="surname-list">
+          <li class="surname-item"><span class="surname-name">Hedberg</span><span class="surname-bar"><i style="width:100%"></i></span><span class="surname-count">3</span></li>
+          <li class="surname-item"><span class="surname-name">Andersson</span><span class="surname-bar"><i style="width:100%"></i></span><span class="surname-count">3</span></li>
+          <li class="surname-item"><span class="surname-name">Wallin</span><span class="surname-bar"><i style="width:66%"></i></span><span class="surname-count">2</span></li>
+          <li class="surname-item"><span class="surname-name">Hermansson</span><span class="surname-bar"><i style="width:66%"></i></span><span class="surname-count">2</span></li>
+          <li class="surname-item"><span class="surname-name">Beronius</span><span class="surname-bar"><i style="width:66%"></i></span><span class="surname-count">2</span></li>
+          <li class="surname-item"><span class="surname-name">Sålder</span><span class="surname-bar"><i style="width:66%"></i></span><span class="surname-count">2</span></li>
+        </ul>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="k2-gren">Föreslagen gren</label>
+            <input id="k2-gren" type="text" placeholder="T.ex. Hedberg / Wallin – fädernesgren">
+          </div>
+          <div class="field">
+            <label for="k2-konfidens">Konfidens</label>
+            <select id="k2-konfidens">
+              <option>Osäker</option>
+              <option>Trolig</option>
+              <option>Säker</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="k2-anteckning">Anteckning</label>
+          <textarea id="k2-anteckning" placeholder="Hypotes, nästa steg, källor att kontrollera…">Hedberg förekommer tre gånger med höga cM-värden (244–318) och två av dem är Bo och Karl Nils Thomas – sannolikt samma gren. Wallin och Hermansson kan vara ingifta. Kontrollera om Erik Lindberg (91,8 cM största segment) delar segment med Bo Hedberg.</textarea>
+        </div>
+      </div>
+
+      <!-- K3 -->
+      <div class="cluster-panel" data-cluster-panel="3" hidden>
+        <div class="cluster-panel-head">
+          <div>
+            <h3 class="cluster-panel-title">Kluster 3 — Ej namngivet</h3>
+            <p class="cluster-panel-meta">4 matchningar. Mycket blandade efternamn – troligen en mindre gren eller en gren som behöver verifieras med ytterligare tester.</p>
+          </div>
+          <div class="cluster-actions">
+            <button class="btn" type="button">Föreslå gren</button>
+          </div>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat"><div class="stat-label">Matchningar</div><div class="stat-value">4</div></div>
+          <div class="stat"><div class="stat-label">cM-spann</div><div class="stat-value">80,7–102,2</div></div>
+          <div class="stat"><div class="stat-label">Median cM</div><div class="stat-value">89,9</div></div>
+          <div class="stat"><div class="stat-label">Största segment</div><div class="stat-value">49,7<small>cM</small></div></div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Namn</th><th class="right">Delad cM</th><th class="right">Största segment</th><th>MyHeritage-relation</th><th></th></tr></thead>
+            <tbody>
+              <tr><td>Cecilia Bergkvist</td><td class="right mono">102,2</td><td class="right mono">49,7</td><td class="muted">1C2R – 3C1R</td><td class="right"><a class="btn-ghost" href="#" style="text-decoration:none">Öppna</a></td></tr>
+              <tr><td>GYLLHEDEN Nicole</td><td class="right mono">94,8</td><td class="right mono">38,3</td><td class="muted">1C2R – 3C1R</td><td class="right"><a class="btn-ghost" href="#" style="text-decoration:none">Öppna</a></td></tr>
+              <tr><td>Joakim Olgersson</td><td class="right mono">85,1</td><td class="right mono">22,8</td><td class="muted">1C2R – 4C</td><td class="right"><a class="btn-ghost" href="#" style="text-decoration:none">Öppna</a></td></tr>
+              <tr><td>Solfrid Collin</td><td class="right mono">80,7</td><td class="right mono">41,1</td><td class="muted">3C – 4C</td><td class="right"><a class="btn-ghost" href="#" style="text-decoration:none">Öppna</a></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="k3-gren">Föreslagen gren</label>
+            <input id="k3-gren" type="text" placeholder="Namnge gren eller markera som osäker">
+          </div>
+          <div class="field">
+            <label for="k3-konfidens">Konfidens</label>
+            <select id="k3-konfidens">
+              <option>Osäker</option>
+              <option>Trolig</option>
+              <option>Säker</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- K4 -->
+      <div class="cluster-panel" data-cluster-panel="4" hidden>
+        <div class="cluster-panel-head">
+          <div>
+            <h3 class="cluster-panel-title">Kluster 4 — Ej namngivet</h3>
+            <p class="cluster-panel-meta">4 matchningar. Litet kluster med spridda efternamn – kan vara en gren som kräver triangulering för att verifiera.</p>
+          </div>
+          <div class="cluster-actions">
+            <button class="btn" type="button">Föreslå gren</button>
+          </div>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat"><div class="stat-label">Matchningar</div><div class="stat-value">4</div></div>
+          <div class="stat"><div class="stat-label">cM-spann</div><div class="stat-value">80,1–123,9</div></div>
+          <div class="stat"><div class="stat-label">Median cM</div><div class="stat-value">101,2</div></div>
+          <div class="stat"><div class="stat-label">Största segment</div><div class="stat-value">29,9<small>cM</small></div></div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Namn</th><th class="right">Delad cM</th><th class="right">Största segment</th><th>MyHeritage-relation</th><th></th></tr></thead>
+            <tbody>
+              <tr><td>Jörgen Ernstsson</td><td class="right mono">123,9</td><td class="right mono">29,6</td><td class="muted">2C – 2C1R</td><td class="right"><a class="btn-ghost" href="#" style="text-decoration:none">Öppna</a></td></tr>
+              <tr><td>Maria Christina Davidsson</td><td class="right mono">116,1</td><td class="right mono">29,9</td><td class="muted">2C – 2C1R</td><td class="right"><a class="btn-ghost" href="#" style="text-decoration:none">Öppna</a></td></tr>
+              <tr><td>Hans Murman</td><td class="right mono">86,2</td><td class="right mono">22,8</td><td class="muted">2C – 4C</td><td class="right"><a class="btn-ghost" href="#" style="text-decoration:none">Öppna</a></td></tr>
+              <tr><td>Alma Martinsson</td><td class="right mono">80,1</td><td class="right mono">18,1</td><td class="muted">1C2R – 5C</td><td class="right"><a class="btn-ghost" href="#" style="text-decoration:none">Öppna</a></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="k4-gren">Föreslagen gren</label>
+            <input id="k4-gren" type="text" placeholder="Namnge gren eller markera som osäker">
+          </div>
+          <div class="field">
+            <label for="k4-konfidens">Konfidens</label>
+            <select id="k4-konfidens">
+              <option>Osäker</option>
+              <option>Trolig</option>
+              <option>Säker</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 KOPPLING TILL PERSONAKTER -->
+    <section class="section">
+      <div class="section-head">
+        <div class="section-num">03</div>
+        <h2 class="section-title">Koppling till personakter</h2>
+      </div>
+      <p class="section-desc">Koppla varje kluster till en personakt eller en föreslagen gren. Kopplingen används för att verifiera kluster mot källor och skapa nya personakter när grenen är identifierad.</p>
+
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Kluster</th><th>Status</th><th>Kopplad personakt</th><th>Föreslagen gren</th><th>Konfidens</th><th></th></tr></thead>
+          <tbody>
+            <tr class="is-known"><td>Kluster 1</td><td class="muted">Känd</td><td>Yvonne Margareta Viberg</td><td class="muted">Bekräftad gren</td><td class="muted">Säker</td><td class="right"><button class="btn-ghost" type="button">Visa</button></td></tr>
+            <tr><td>Kluster 2</td><td>Under utredning</td><td class="muted">— ej kopplad</td><td>Hedberg / Wallin</td><td>Trolig</td><td class="right"><button class="btn-ghost" type="button">Koppla</button></td></tr>
+            <tr><td>Kluster 3</td><td>Ej påbörjad</td><td class="muted">— ej kopplad</td><td class="muted">—</td><td>Osäker</td><td class="right"><button class="btn-ghost" type="button">Koppla</button></td></tr>
+            <tr><td>Kluster 4</td><td>Ej påbörjad</td><td class="muted">— ej kopplad</td><td class="muted">—</td><td>Osäker</td><td class="right"><button class="btn-ghost" type="button">Koppla</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="form-actions">
+        <span class="left">Ändringar sparas som utkast · kan ångras</span>
+        <button class="btn" type="button">Avbryt</button>
+        <button class="btn" type="button">Spara utkast</button>
+        <button class="btn btn-primary" type="button">Spara klassificering</button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- SIDOPANEL -->
+  <aside class="col-side">
+
+    <div class="panel">
+      <h3 class="panel-title">Testperson</h3>
+      <dl class="kv" style="margin:0">
+        <dt>Namn</dt><dd>Yvonne M. Viberg</dd>
+        <dt>Kit</dt><dd class="mono">MH-3J26N7</dd>
+        <dt>Företag</dt><dd>MyHeritage</dd>
+        <dt>Körning</dt><dd class="mono">2026-11-26</dd>
+        <dt>Matchningar</dt><dd class="mono">99</dd>
+      </dl>
+    </div>
+
+    <div class="panel">
+      <h3 class="panel-title">Sammanfattning</h3>
+      <dl class="kv" style="margin:0">
+        <dt>Kluster totalt</dt><dd class="mono">4</dd>
+        <dt>Kända</dt><dd class="mono">1</dd>
+        <dt>Okända</dt><dd class="mono">3</dd>
+        <dt>Matchningar i okända</dt><dd class="mono">43</dd>
+        <dt>Namngivna kluster</dt><dd class="mono">0 / 3</dd>
+      </dl>
+    </div>
+
+    <div class="panel">
+      <h3 class="panel-title">Signaler</h3>
+      <div class="alert">
+        <span class="dot"></span>
+        <div><b>Hedberg × 3</b> med höga cM-värden i Kluster 2 — starkast signal om gren.<br><a href="#">Visa Hedberg-matchningar</a></div>
+      </div>
+      <div class="alert">
+        <span class="dot dot--ok"></span>
+        <div><b>Sålder</b> förekommer två gånger (identisk cM). Sannolikt dubblett – kontrollera.<br><a href="#">Granska</a></div>
+      </div>
+      <div class="alert">
+        <span class="dot"></span>
+        <div>Kluster 3 och 4 har <b>endast 4 matchningar vardera</b>. Triangulering rekommenderas innan gren namnges.<br><a href="#">Visa metod</a></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3 class="panel-title">Nästa steg</h3>
+      <ul class="checklist">
+        <li><input type="checkbox" checked><span class="done">Läs in AutoClusters-fil (MH-3J26N7)</span></li>
+        <li><input type="checkbox" checked><span class="done">Markera Kluster 1 som känd</span></li>
+        <li><input type="checkbox"><span>Namnge Kluster 2 (Hedberg/Wallin)</span></li>
+        <li><input type="checkbox"><span>Verifiera Hedberg mot källor</span></li>
+        <li><input type="checkbox"><span>Triangulera Kluster 3</span></li>
+        <li><input type="checkbox"><span>Triangulera Kluster 4</span></li>
+        <li><input type="checkbox"><span>Koppla kluster till personakter</span></li>
+      </ul>
+    </div>
+
+  </aside>
+</div>
+
+<script>
+  /* Flikar för klusterdetalj */
+  document.querySelectorAll('[data-cluster-tab]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var id = btn.dataset.clusterTab;
+      document.querySelectorAll('[data-cluster-tab]').forEach(function (b) {
+        b.classList.toggle('is-active', b === btn);
+      });
+      document.querySelectorAll('[data-cluster-panel]').forEach(function (p) {
+        p.hidden = p.dataset.clusterPanel !== id;
+      });
+    });
+  });
+</script>
+
+</body>
+</html>

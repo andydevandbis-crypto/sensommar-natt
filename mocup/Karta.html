@@ -1,0 +1,837 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sensommarnatt · Karta · Spela</title>
+<style>
+  :root{
+    --bg:#ffffff; --bg-soft:#fafafa;
+    --line:#e3e3e3; --line-strong:#c8c8c8;
+    --ink:#111111; --ink-2:#555555; --ink-3:#8c8c8c;
+    --accent:#0d5c66; --warn:#8a5a00;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%}
+  body{background:var(--bg);color:var(--ink);font:14px/1.55 var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden}
+  a{color:var(--accent);text-decoration:none}
+  .mono{font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+
+  /* TOPPBAR */
+  .topbar{position:relative;z-index:20;display:flex;align-items:center;gap:28px;height:56px;padding:0 24px;background:var(--bg);border-bottom:1px solid var(--line)}
+  .brand{font-size:11px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;white-space:nowrap}
+  .brand span{color:var(--ink-3);font-weight:400;letter-spacing:.14em;margin-left:10px}
+  .nav{display:flex;gap:22px;margin-left:8px}
+  .nav a{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);padding:18px 0;border-bottom:2px solid transparent;text-decoration:none}
+  .nav a:hover{color:var(--ink)}
+  .nav a.is-active{color:var(--ink);border-bottom-color:var(--ink)}
+  .topbar-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border:1px solid var(--line-strong);background:var(--bg);border-radius:2px;cursor:pointer;font:500 13px var(--sans);color:var(--ink);white-space:nowrap}
+  .btn:hover{background:var(--bg-soft)}
+  .btn-primary{background:var(--ink);border-color:var(--ink);color:#fff}
+  .btn-primary:hover{background:#000}
+
+  /* SUBBAR */
+  .subbar{border-bottom:1px solid var(--line);background:var(--bg-soft);padding:0 24px;display:flex;align-items:center;gap:14px;height:42px;flex-wrap:nowrap;overflow:hidden}
+  .crumb{font-size:12px;color:var(--ink-3);letter-spacing:.02em;white-space:nowrap}
+  .crumb b{color:var(--ink);font-weight:500}
+  .crumb .sep{margin:0 8px;color:var(--line-strong)}
+  .pill{display:inline-flex;align-items:center;gap:7px;height:22px;padding:0 9px;border:1px solid var(--line-strong);border-radius:2px;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2);background:var(--bg);white-space:nowrap}
+  .pill::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ink-3)}
+  .pill--live::before{background:var(--accent)}
+  .subbar .spacer{margin-left:auto}
+
+  /* PLAY CONTAINER */
+  .play-container{
+    display:flex;flex-direction:column;
+    height:calc(100vh - 98px);
+    background:var(--bg);
+  }
+  .play-container:fullscreen{height:100vh}
+  .play-container:fullscreen .topbar,
+  .play-container:fullscreen .subbar{display:none}
+
+  /* TOOLBAR */
+  .play-toolbar{
+    display:flex;align-items:center;gap:10px;
+    padding:10px 20px;border-bottom:1px solid var(--line);
+    background:var(--bg);flex-wrap:wrap;
+  }
+  .tb-group{display:flex;align-items:center;gap:8px}
+  .tb-sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+  .tb-btn{
+    height:32px;padding:0 12px;border:1px solid var(--line-strong);
+    background:var(--bg);border-radius:2px;cursor:pointer;
+    font:500 12px var(--sans);color:var(--ink);
+    display:inline-flex;align-items:center;gap:6px;
+  }
+  .tb-btn:hover{background:var(--bg-soft)}
+  .tb-btn.tb-primary{background:var(--ink);border-color:var(--ink);color:#fff}
+  .tb-btn.tb-primary:hover{background:#000}
+  .tb-btn svg{width:12px;height:12px}
+  .tb-btn[disabled]{opacity:.4;cursor:not-allowed}
+
+  .tb-select{
+    height:32px;padding:0 26px 0 10px;border:1px solid var(--line-strong);
+    background:var(--bg);border-radius:2px;font:500 12px var(--sans);color:var(--ink);
+    cursor:pointer;appearance:none;
+    background-image:linear-gradient(45deg,transparent 50%,var(--ink-3) 50%),linear-gradient(135deg,var(--ink-3) 50%,transparent 50%);
+    background-position:calc(100% - 14px) 14px,calc(100% - 9px) 14px;
+    background-size:5px 5px;background-repeat:no-repeat;
+  }
+  .tb-select:focus{outline:none;border-color:var(--ink)}
+
+  .tb-current{display:flex;align-items:baseline;gap:14px;margin-left:auto;margin-right:8px}
+  .tb-current-year{font-family:var(--mono);font-size:22px;font-weight:500;letter-spacing:-.02em;line-height:1;color:var(--ink)}
+  .tb-current-loc{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+
+  /* MAIN */
+  .play-main{
+    flex:1;display:flex;position:relative;
+    overflow:hidden;background:#fdfdfd;
+  }
+  .map-wrap{
+    flex:1;display:flex;align-items:center;justify-content:center;
+    padding:24px;position:relative;min-width:0;
+    background:
+      linear-gradient(to right, #f0f0f0 1px, transparent 1px) 0 0 / 40px 40px,
+      linear-gradient(to bottom, #f0f0f0 1px, transparent 1px) 0 0 / 40px 40px,
+      #fdfdfd;
+  }
+  .map-svg{width:auto;height:100%;max-width:100%;max-height:100%;display:block;overflow:visible}
+
+  /* SVG STYLES */
+  .country{fill:#fff;stroke:#c8c8c8;stroke-width:1}
+  .graticule{stroke:#f0f0f0;stroke-width:1;fill:none}
+  .city-dot{fill:#8c8c8c}
+  .city-dot.is-visited{fill:#111}
+  .city-label{font-family:var(--mono);font-size:6px;fill:#555;text-transform:uppercase;letter-spacing:.04em;pointer-events:none}
+  .city-label.is-visited{fill:#111;font-weight:600}
+  .trail{fill:none;stroke:#111;stroke-width:1.2;stroke-dasharray:3 3;opacity:.7}
+  .marker-group{transition:transform .8s cubic-bezier(.4,0,.2,1)}
+  .marker-pulse{fill:none;stroke:#111;stroke-width:1.2;opacity:.6;transform-origin:0 0;animation:pulse 2s ease-out infinite}
+  .marker-core{fill:#111;stroke:#fff;stroke-width:1.2}
+  .marker-label{font-family:var(--mono);font-size:7px;font-weight:600;fill:#111;letter-spacing:.02em}
+  @keyframes pulse{
+    0%{transform:scale(1);opacity:.5}
+    100%{transform:scale(3);opacity:0}
+  }
+
+  /* HISTORY PANEL */
+  .history-toggle{
+    position:absolute;top:16px;right:16px;
+    height:32px;padding:0 12px;border:1px solid var(--line-strong);
+    background:var(--bg);border-radius:2px;cursor:pointer;
+    font:500 11.5px var(--sans);color:var(--ink-2);
+    display:inline-flex;align-items:center;gap:6px;z-index:5;
+  }
+  .history-toggle:hover{color:var(--ink);border-color:var(--ink)}
+
+  .history-panel{
+    position:absolute;top:56px;right:16px;
+    width:320px;max-height:calc(100% - 76px);
+    background:var(--bg);border:1px solid var(--line-strong);
+    border-radius:2px;display:flex;flex-direction:column;
+    z-index:4;box-shadow:0 8px 24px rgba(0,0,0,.06);
+  }
+  .history-panel[hidden]{display:none}
+  .history-head{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:12px 14px;border-bottom:1px solid var(--line);
+  }
+  .history-title{font-size:10.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);margin:0}
+  .history-close{border:0;background:none;cursor:pointer;font-size:16px;color:var(--ink-3);padding:0;line-height:1}
+  .history-close:hover{color:var(--ink)}
+  .history-list{list-style:none;margin:0;padding:8px 0;overflow-y:auto;flex:1}
+  .history-item{
+    display:grid;grid-template-columns:52px 1fr;gap:12px;
+    padding:9px 14px;border-left:2px solid transparent;
+    font-size:12.5px;line-height:1.45;cursor:pointer;
+  }
+  .history-item:hover{background:var(--bg-soft)}
+  .history-item.is-current{border-left-color:var(--ink);background:var(--bg-soft)}
+  .history-item-year{font-family:var(--mono);font-size:11px;color:var(--ink-3);font-weight:500}
+  .history-item.is-current .history-item-year{color:var(--ink)}
+  .history-item-body{color:var(--ink-2)}
+  .history-item.is-current .history-item-body{color:var(--ink)}
+  .history-item-place{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);margin-top:2px}
+  .history-empty{padding:24px 14px;color:var(--ink-3);font-size:12.5px;text-align:center}
+
+  /* DOCK */
+  .play-dock{
+    border-top:1px solid var(--line);background:var(--bg);
+    padding:16px 20px 18px;
+    flex-shrink:0;
+  }
+  .dock-head{
+    display:flex;align-items:baseline;gap:12px;
+    margin-bottom:12px;
+  }
+  .dock-label{
+    font-size:10.5px;font-weight:600;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--ink-3);
+  }
+  .dock-year{
+    font-family:var(--mono);font-size:16px;font-weight:500;
+    color:var(--ink);letter-spacing:-.01em;
+  }
+  .dock-spacer{flex:1}
+  .dock-hint{font-size:11.5px;color:var(--ink-3)}
+
+  .dock-options{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));
+    gap:10px;
+  }
+  .option-card{
+    display:flex;flex-direction:column;align-items:flex-start;
+    gap:4px;padding:14px 16px;border:1px solid var(--line-strong);
+    background:var(--bg);border-radius:2px;cursor:pointer;
+    text-align:left;font-family:var(--sans);color:var(--ink);
+    transition:border-color .12s, background .12s, transform .08s;
+  }
+  .option-card:hover{border-color:var(--ink);background:var(--bg-soft)}
+  .option-card:active{transform:translateY(1px)}
+  .option-card-year{
+    font-family:var(--mono);font-size:11.5px;
+    color:var(--ink-3);letter-spacing:-.01em;
+  }
+  .option-card:hover .option-card-year{color:var(--ink)}
+  .option-card-text{font-size:13.5px;font-weight:500;line-height:1.35;color:var(--ink)}
+  .option-card-place{
+    font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--ink-3);margin-top:2px;
+  }
+  .option-card-kind{
+    font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--ink-3);margin-top:6px;padding-top:6px;
+    border-top:1px solid var(--line);width:100%;
+  }
+  .option-card.is-single{grid-column:1/-1;max-width:480px}
+  .option-card.is-end{
+    border-style:dashed;cursor:default;background:var(--bg-soft);
+    text-align:center;align-items:center;
+  }
+  .option-card.is-end:hover{border-color:var(--line-strong);background:var(--bg-soft)}
+
+  /* END STATE */
+  .end-marker{
+    display:flex;flex-direction:column;align-items:center;
+    padding:16px;gap:6px;
+  }
+  .end-marker-title{font-size:13.5px;font-weight:500;color:var(--ink)}
+  .end-marker-sub{font-size:11.5px;color:var(--ink-3)}
+
+  @media (max-width:760px){
+    .history-panel{width:calc(100% - 32px)}
+    .tb-current{display:none}
+    .nav{display:none}
+    .play-dock{padding:12px 14px 14px}
+    .dock-options{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">Sensommarnatt<span>Släktforskning</span></div>
+  <nav class="nav">
+    <a href="#">Översikt</a>
+    <a href="#">Personakter</a>
+    <a href="#">Källor</a>
+    <a href="#">DNA-kluster</a>
+    <a href="#">Träd</a>
+    <a href="#" class="is-active">Karta</a>
+  </nav>
+  <div class="topbar-actions">
+    <button class="btn" type="button">Exportera</button>
+    <button class="btn btn-primary" type="button">Spara spår</button>
+  </div>
+</header>
+
+<div class="subbar">
+  <div class="crumb">Karta<span class="sep">/</span><b>Spela</b><span class="sep">/</span><span id="crumbStory">Anna Sofia Sandberg</span></div>
+  <span class="pill pill--live">Spelar</span>
+  <span class="pill">1862–1931</span>
+  <span class="spacer"></span>
+  <span class="mono" style="color:var(--ink-3)">Kit MH-3J26N7</span>
+</div>
+
+<div class="play-container" id="playContainer">
+
+  <!-- TOOLBAR -->
+  <div class="play-toolbar">
+    <div class="tb-group">
+      <select class="tb-select" id="storySelect" aria-label="Välj spår">
+        <option value="sandberg">Anna Sofia Sandberg · livsresa</option>
+        <option value="viberg">Yvonne Margareta Viberg · livsresa</option>
+        <option value="hedberg">Hedberg-grenen · hypotes</option>
+      </select>
+      <button class="tb-btn" type="button" id="btnRestart" title="Börja om från början (R)">Börja om</button>
+      <button class="tb-btn" type="button" id="btnShuffle" title="Slumpa alla val">Slumpa</button>
+    </div>
+
+    <div class="tb-sep"></div>
+
+    <div class="tb-group">
+      <button class="tb-btn tb-primary" type="button" id="btnPlay" title="Spela / pausa (mellanslag)">
+        <svg viewBox="0 0 12 12" fill="currentColor"><path d="M3 1l8 5-8 5z"/></svg>
+        <span id="btnPlayLabel">Spela</span>
+      </button>
+      <button class="tb-btn" type="button" id="btnStep" title="Nästa steg (→)">
+        <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 2l5 4-5 4"/><line x1="10" y1="2" x2="10" y2="10"/></svg>
+        Steg
+      </button>
+      <select class="tb-select" id="speedSelect" aria-label="Hastighet">
+        <option value="3000">Långsam (3s)</option>
+        <option value="1500" selected>Normal (1.5s)</option>
+        <option value="800">Snabb (0.8s)</option>
+      </select>
+    </div>
+
+    <div class="tb-current">
+      <span class="tb-current-year" id="tbYear">1862</span>
+      <span class="tb-current-loc" id="tbPlace">Falun · Dalarna</span>
+    </div>
+
+    <div class="tb-sep"></div>
+
+    <div class="tb-group">
+      <button class="tb-btn" type="button" id="btnFullscreen" title="Helskärm (F)">
+        <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1 4V1h3M8 1h3v3M11 8v3H8M4 11H1V8"/></svg>
+        <span id="fsLabel">Helskärm</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="play-main">
+    <div class="map-wrap">
+      <svg class="map-svg" viewBox="0 0 300 700" preserveAspectRatio="xMidYMid meet" id="mapSvg">
+        <g id="countryLayer">
+          <path class="country" d="
+            M 58 686
+            L 50 681
+            L 58 653
+            L 38 593
+            L 24 518
+            L 38 513
+            L 50 462
+            L 44 420
+            L 58 350
+            L 50 280
+            L 90 178
+            L 128 70
+            L 162 47
+            L 210 70
+            L 270 117
+            L 282 196
+            L 230 257
+            L 150 350
+            L 144 434
+            L 170 495
+            L 130 546
+            L 130 583
+            L 90 644
+            Z"/>
+        </g>
+        <g id="cityLayer"></g>
+        <path id="trailPath" class="trail" d=""/>
+        <g id="markerGroup" class="marker-group" transform="translate(0,0)">
+          <circle class="marker-pulse" cx="0" cy="0" r="7"/>
+          <circle class="marker-core" cx="0" cy="0" r="5"/>
+          <text class="marker-label" x="9" y="3" id="markerLabel">—</text>
+        </g>
+      </svg>
+    </div>
+
+    <button class="history-toggle" type="button" id="historyToggle">
+      <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" style="width:11px;height:11px"><path d="M2 2h8M2 6h8M2 10h5"/></svg>
+      <span id="historyToggleLabel">Visa resa</span>
+    </button>
+
+    <aside class="history-panel" id="historyPanel" hidden>
+      <div class="history-head">
+        <h3 class="history-title">Resa</h3>
+        <button class="history-close" type="button" id="historyClose" aria-label="Stäng">×</button>
+      </div>
+      <ol class="history-list" id="historyList">
+        <li class="history-empty">Ingen resa ännu. Klicka på ett händelsekort nedan för att börja.</li>
+      </ol>
+    </aside>
+  </div>
+
+  <!-- DOCK -->
+  <div class="play-dock">
+    <div class="dock-head">
+      <span class="dock-label">Nästa händelse</span>
+      <span class="dock-year" id="dockYear">—</span>
+      <span class="dock-spacer"></span>
+      <span class="dock-hint" id="dockHint">Välj ett alternativ för att gå vidare</span>
+    </div>
+    <div class="dock-options" id="dockOptions"></div>
+  </div>
+
+</div>
+
+<script>
+/* ============================================================
+   PLATSER — konverteras till SVG-koordinater
+   ============================================================ */
+const PLACES = {
+  falun:      { name:'Falun',      region:'Dalarna',            lat:60.60, lon:15.63, labelDx:  8, labelDy: -4 },
+  borlange:   { name:'Borlänge',   region:'Dalarna',            lat:60.49, lon:15.44, labelDx: -8, labelDy: 10, anchor:'end' },
+  stockholm:  { name:'Stockholm',  region:'Stockholm',          lat:59.33, lon:18.07, labelDx:  8, labelDy: -3 },
+  goteborg:   { name:'Göteborg',   region:'Västra Götaland',    lat:57.71, lon:11.97, labelDx:  8, labelDy: -3 },
+  karlskrona: { name:'Karlskrona', region:'Blekinge',           lat:56.16, lon:15.59, labelDx:  8, labelDy:  3 },
+  orebro:     { name:'Örebro',     region:'Örebro',             lat:59.27, lon:15.21, labelDx: -8, labelDy: -3, anchor:'end' },
+  uppsala:    { name:'Uppsala',    region:'Uppsala',            lat:59.86, lon:17.64, labelDx:  8, labelDy: -3 },
+  malmo:      { name:'Malmö',      region:'Skåne',              lat:55.60, lon:13.00, labelDx: -8, labelDy:  3, anchor:'end' },
+  visby:      { name:'Visby',      region:'Gotland',            lat:57.64, lon:18.30, labelDx:  8, labelDy: -3 },
+  ostersund:  { name:'Östersund',  region:'Jämtland',           lat:63.18, lon:14.64, labelDx:  8, labelDy: -3 }
+};
+
+function toSVG(p){
+  return {
+    x: (p.lon - 10) / 15 * 300,
+    y: (70 - p.lat) / 15 * 700
+  };
+}
+
+/* ============================================================
+   SPÅR — händelsesekvenser
+   ============================================================ */
+const STORIES = {
+  sandberg: {
+    name: 'Anna Sofia Sandberg',
+    subtitle: '1862–1931 · Dalarna → Blekinge → Dalarna',
+    steps: [
+      { year:1862, options:[{ text:'Anna Sofia föds', place:'falun', kind:'Födelse' }] },
+      { year:1885, options:[{ text:'Gifter sig med Erik i Falun', place:'falun', kind:'Vigsel' }] },
+      { year:1887, options:[
+        { text:'Familjen flyttar till Borlänge', place:'borlange', kind:'Flytt' },
+        { text:'Familjen flyttar till Stockholm', place:'stockholm', kind:'Flytt' },
+        { text:'Familjen flyttar till Göteborg', place:'goteborg', kind:'Flytt' }
+      ]},
+      { year:1891, options:[
+        { text:'Bosätter sig i Stora Tuna', place:'borlange', kind:'Flytt' },
+        { text:'Slår sig ner i Örebro', place:'orebro', kind:'Flytt' }
+      ]},
+      { year:1904, options:[
+        { text:'Flyttar till Karlskrona', place:'karlskrona', kind:'Flytt' },
+        { text:'Stannar i Dalarna', place:'borlange', kind:'Stannar' }
+      ]},
+      { year:1910, options:[
+        { text:'Återvänder till Falun', place:'falun', kind:'Flytt' }
+      ]},
+      { year:1931, options:[
+        { text:'Dör i Borlänge', place:'borlange', kind:'Död' }
+      ]}
+    ]
+  },
+  viberg: {
+    name: 'Yvonne Margareta Viberg',
+    subtitle: '1942– · Västkusten → Stockholm → Skåne',
+    steps: [
+      { year:1942, options:[{ text:'Yvonne föds i Göteborg', place:'goteborg', kind:'Födelse' }] },
+      { year:1950, options:[
+        { text:'Familjen flyttar till Stockholm', place:'stockholm', kind:'Flytt' },
+        { text:'Familjen flyttar till Malmö', place:'malmo', kind:'Flytt' }
+      ]},
+      { year:1965, options:[
+        { text:'Studerar i Uppsala', place:'uppsala', kind:'Flytt' },
+        { text:'Flyttar till Visby', place:'visby', kind:'Flytt' }
+      ]},
+      { year:1970, options:[
+        { text:'Återvänder till Stockholm', place:'stockholm', kind:'Flytt' }
+      ]},
+      { year:1990, options:[
+        { text:'Flyttar till Malmö', place:'malmo', kind:'Flytt' }
+      ]}
+    ]
+  },
+  hedberg: {
+    name: 'Hedberg-grenen',
+    subtitle: '1890–1940 · Örebro → Stockholm → Dalarna · hypotes',
+    steps: [
+      { year:1890, options:[{ text:'Hedberg föds i Örebro', place:'orebro', kind:'Födelse' }] },
+      { year:1915, options:[
+        { text:'Flyttar till Stockholm', place:'stockholm', kind:'Flytt' },
+        { text:'Flyttar till Göteborg', place:'goteborg', kind:'Flytt' }
+      ]},
+      { year:1925, options:[
+        { text:'Söker arbete i Falun', place:'falun', kind:'Flytt' },
+        { text:'Söker arbete i Östersund', place:'ostersund', kind:'Flytt' }
+      ]},
+      { year:1940, options:[
+        { text:'Bosätter sig i Borlänge', place:'borlange', kind:'Flytt' }
+      ]}
+    ]
+  }
+};
+
+/* ============================================================
+   STATE
+   ============================================================ */
+let state = {
+  storyKey: 'sandberg',
+  stepIndex: 0,
+  currentPlace: null,
+  history: [],
+  isPlaying: false,
+  speed: 1500,
+  playTimer: null,
+  visited: new Set()
+};
+
+/* ============================================================
+   DOM
+   ============================================================ */
+const $ = s => document.querySelector(s);
+const svgNS = 'http://www.w3.org/2000/svg';
+const cityLayer = $('#cityLayer');
+const trailPath = $('#trailPath');
+const markerGroup = $('#markerGroup');
+const markerLabel = $('#markerLabel');
+const dockOptions = $('#dockOptions');
+const dockYear = $('#dockYear');
+const dockHint = $('#dockHint');
+const historyList = $('#historyList');
+const historyPanel = $('#historyPanel');
+
+/* ============================================================
+   RITA KARTAN
+   ============================================================ */
+function drawCities() {
+  cityLayer.innerHTML = '';
+  Object.entries(PLACES).forEach(([key, p]) => {
+    const pos = toSVG(p);
+    const g = document.createElementNS(svgNS, 'g');
+    g.setAttribute('data-city', key);
+
+    const dot = document.createElementNS(svgNS, 'circle');
+    dot.setAttribute('cx', pos.x);
+    dot.setAttribute('cy', pos.y);
+    dot.setAttribute('r', 2.2);
+    dot.setAttribute('class', 'city-dot');
+    g.appendChild(dot);
+
+    const label = document.createElementNS(svgNS, 'text');
+    label.setAttribute('x', pos.x + (p.labelDx || 6));
+    label.setAttribute('y', pos.y + (p.labelDy || -3));
+    label.setAttribute('class', 'city-label');
+    if (p.anchor) label.setAttribute('text-anchor', p.anchor);
+    label.textContent = p.name;
+    g.appendChild(label);
+
+    cityLayer.appendChild(g);
+  });
+}
+
+function refreshCityStates() {
+  cityLayer.querySelectorAll('[data-city]').forEach(g => {
+    const key = g.getAttribute('data-city');
+    const visited = state.visited.has(key);
+    g.querySelector('.city-dot').classList.toggle('is-visited', visited);
+    g.querySelector('.city-label').classList.toggle('is-visited', visited);
+  });
+}
+
+/* ============================================================
+   RITA MARKÖR OCH SPÅR
+   ============================================================ */
+function moveMarker(placeKey, animate = true) {
+  if (!placeKey) return;
+  const p = PLACES[placeKey];
+  if (!p) return;
+  const pos = toSVG(p);
+  if (!animate) markerGroup.style.transition = 'none';
+  markerGroup.setAttribute('transform', `translate(${pos.x},${pos.y})`);
+  if (!animate) {
+    // tvinga reflow så transition återställs
+    void markerGroup.getBoundingClientRect();
+    markerGroup.style.transition = '';
+  }
+  markerLabel.textContent = p.name;
+  markerLabel.setAttribute('x', p.name.length > 10 ? -6 : 9);
+  markerLabel.setAttribute('text-anchor', p.name.length > 10 ? 'end' : 'start');
+}
+
+function drawTrail() {
+  if (state.history.length < 2) {
+    trailPath.setAttribute('d', '');
+    return;
+  }
+  const points = state.history.map(h => {
+    const pos = toSVG(PLACES[h.place]);
+    return `${pos.x},${pos.y}`;
+  });
+  trailPath.setAttribute('d', 'M ' + points.join(' L '));
+}
+
+/* ============================================================
+   RENDER
+   ============================================================ */
+function render() {
+  const story = STORIES[state.storyKey];
+  const step = story.steps[state.stepIndex];
+
+  // Toolbar
+  $('#crumbStory').textContent = story.name;
+  $('#tbYear').textContent = state.history.length
+    ? state.history[state.history.length - 1].year
+    : '—';
+  $('#tbPlace').textContent = state.currentPlace
+    ? PLACES[state.currentPlace].name + ' · ' + PLACES[state.currentPlace].region
+    : 'Ej påbörjad';
+
+  // Map
+  refreshCityStates();
+  drawTrail();
+  if (state.currentPlace) moveMarker(state.currentPlace);
+
+  // Dock
+  if (!step) {
+    dockYear.textContent = '—';
+    dockHint.textContent = 'Resan är slut';
+    dockOptions.innerHTML = `
+      <div class="option-card is-end">
+        <div class="end-marker">
+          <div class="end-marker-title">Resan är slut</div>
+          <div class="end-marker-sub">Börja om eller välj ett annat spår</div>
+        </div>
+      </div>`;
+    stopPlay();
+    $('#btnPlay').disabled = true;
+    $('#btnStep').disabled = true;
+  } else {
+    dockYear.textContent = step.year;
+    dockHint.textContent = step.options.length === 1
+      ? 'En händelse — klicka för att spela upp'
+      : 'Välj hur resan fortsätter';
+    $('#btnPlay').disabled = false;
+    $('#btnStep').disabled = false;
+
+    dockOptions.innerHTML = '';
+    const single = step.options.length === 1;
+    step.options.forEach((opt, i) => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'option-card' + (single ? ' is-single' : '');
+      card.innerHTML = `
+        <span class="option-card-year">${step.year}</span>
+        <span class="option-card-text">${escapeHtml(opt.text)}</span>
+        <span class="option-card-place">${PLACES[opt.place].name} · ${PLACES[opt.place].region}</span>
+        <span class="option-card-kind">${opt.kind}</span>`;
+      card.addEventListener('click', () => advance(i));
+      dockOptions.appendChild(card);
+    });
+  }
+
+  // History
+  renderHistory();
+}
+
+function renderHistory() {
+  if (state.history.length === 0) {
+    historyList.innerHTML = '<li class="history-empty">Ingen resa ännu. Klicka på ett händelsekort nedan för att börja.</li>';
+    return;
+  }
+  historyList.innerHTML = '';
+  state.history.forEach((h, i) => {
+    const li = document.createElement('li');
+    li.className = 'history-item' + (i === state.history.length - 1 ? ' is-current' : '');
+    li.innerHTML = `
+      <span class="history-item-year">${h.year}</span>
+      <span>
+        <span class="history-item-body">${escapeHtml(h.text)}</span>
+        <span class="history-item-place">${PLACES[h.place].name}</span>
+      </span>`;
+    historyList.appendChild(li);
+  });
+}
+
+/* ============================================================
+   SPELMEKANIK
+   ============================================================ */
+function advance(optionIndex) {
+  const story = STORIES[state.storyKey];
+  const step = story.steps[state.stepIndex];
+  if (!step) return;
+  const opt = step.options[optionIndex];
+
+  state.history.push({
+    year: step.year,
+    text: opt.text,
+    place: opt.place,
+    kind: opt.kind
+  });
+  state.currentPlace = opt.place;
+  state.visited.add(opt.place);
+  state.stepIndex++;
+  render();
+}
+
+function autoAdvance() {
+  const story = STORIES[state.storyKey];
+  const step = story.steps[state.stepIndex];
+  if (!step) { stopPlay(); return; }
+  // om ett val finns: ta det. Om flera: slumpa.
+  const idx = step.options.length === 1
+    ? 0
+    : Math.floor(Math.random() * step.options.length);
+  advance(idx);
+}
+
+function startPlay() {
+  if (state.isPlaying) return;
+  state.isPlaying = true;
+  $('#btnPlayLabel').textContent = 'Paus';
+  $('#btnPlay').classList.remove('tb-primary');
+  state.playTimer = setInterval(autoAdvance, state.speed);
+  // Om vi står på en "single option" så spelar vi upp den direkt
+  if (STORIES[state.storyKey].steps[state.stepIndex] &&
+      STORIES[state.storyKey].steps[state.stepIndex].options.length === 1) {
+    // låt timern sköta det
+  }
+}
+
+function stopPlay() {
+  state.isPlaying = false;
+  $('#btnPlayLabel').textContent = 'Spela';
+  $('#btnPlay').classList.add('tb-primary');
+  if (state.playTimer) {
+    clearInterval(state.playTimer);
+    state.playTimer = null;
+  }
+}
+
+function togglePlay() {
+  if (state.isPlaying) stopPlay();
+  else startPlay();
+}
+
+function stepForward() {
+  const story = STORIES[state.storyKey];
+  const step = story.steps[state.stepIndex];
+  if (!step) return;
+  // välj första (eller slumpa om flera)
+  const idx = step.options.length === 1
+    ? 0
+    : Math.floor(Math.random() * step.options.length);
+  advance(idx);
+}
+
+function restart() {
+  stopPlay();
+  state.stepIndex = 0;
+  state.currentPlace = null;
+  state.history = [];
+  state.visited.clear();
+  markerGroup.setAttribute('transform', 'translate(0,0)');
+  markerLabel.textContent = '';
+  trailPath.setAttribute('d', '');
+  render();
+}
+
+function shuffle() {
+  stopPlay();
+  state.stepIndex = 0;
+  state.currentPlace = null;
+  state.history = [];
+  state.visited.clear();
+  markerGroup.setAttribute('transform', 'translate(0,0)');
+  markerLabel.textContent = '';
+  trailPath.setAttribute('d', '');
+  // simulera hela resan med slump
+  const story = STORIES[state.storyKey];
+  story.steps.forEach((step, i) => {
+    const idx = step.options.length === 1
+      ? 0
+      : Math.floor(Math.random() * step.options.length);
+    const opt = step.options[idx];
+    state.history.push({ year: step.year, text: opt.text, place: opt.place, kind: opt.kind });
+    state.currentPlace = opt.place;
+    state.visited.add(opt.place);
+    state.stepIndex = i + 1;
+  });
+  render();
+}
+
+function switchStory(key) {
+  stopPlay();
+  state.storyKey = key;
+  restart();
+}
+
+/* ============================================================
+   FULLSKÄRM
+   ============================================================ */
+function toggleFullscreen() {
+  const el = $('#playContainer');
+  if (!document.fullscreenElement) {
+    el.requestFullscreen && el.requestFullscreen().catch(() => {});
+  } else {
+    document.exitFullscreen && document.exitFullscreen();
+  }
+}
+document.addEventListener('fullscreenchange', () => {
+  $('#fsLabel').textContent = document.fullscreenElement ? 'Stäng' : 'Helskärm';
+  // tvinga SVG att rita om
+  setTimeout(() => { drawTrail(); if (state.currentPlace) moveMarker(state.currentPlace, false); }, 50);
+});
+
+/* ============================================================
+   EVENTS
+   ============================================================ */
+$('#storySelect').addEventListener('change', e => switchStory(e.target.value));
+$('#btnRestart').addEventListener('click', restart);
+$('#btnShuffle').addEventListener('click', shuffle);
+$('#btnPlay').addEventListener('click', togglePlay);
+$('#btnStep').addEventListener('click', stepForward);
+$('#btnFullscreen').addEventListener('click', toggleFullscreen);
+$('#speedSelect').addEventListener('change', e => {
+  state.speed = Number(e.target.value);
+  if (state.isPlaying) {
+    clearInterval(state.playTimer);
+    state.playTimer = setInterval(autoAdvance, state.speed);
+  }
+});
+
+$('#historyToggle').addEventListener('click', () => {
+  historyPanel.hidden = !historyPanel.hidden;
+  $('#historyToggleLabel').textContent = historyPanel.hidden ? 'Visa resa' : 'Dölj resa';
+});
+$('#historyClose').addEventListener('click', () => {
+  historyPanel.hidden = true;
+  $('#historyToggleLabel').textContent = 'Visa resa';
+});
+
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); stepForward(); }
+  else if (e.key.toLowerCase() === 'r') { restart(); }
+  else if (e.key.toLowerCase() === 'f') { toggleFullscreen(); }
+  else if (e.key === 'Escape' && document.fullscreenElement) {
+    document.exitFullscreen();
+  }
+});
+
+/* ============================================================
+   HELPERS
+   ============================================================ */
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/* ============================================================
+   INIT
+   ============================================================ */
+drawCities();
+render();
+</script>
+</body>
+</html>

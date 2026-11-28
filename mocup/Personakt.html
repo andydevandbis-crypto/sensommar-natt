@@ -1,0 +1,871 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sensommarnatt · Personakt</title>
+<style>
+  :root{
+    --bg:#ffffff;
+    --bg-soft:#fafafa;
+    --line:#e3e3e3;
+    --line-strong:#c8c8c8;
+    --ink:#111111;
+    --ink-2:#555555;
+    --ink-3:#8c8c8c;
+    --accent:#0d5c66;
+    --warn:#8a5a00;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg);color:var(--ink);
+    font:14px/1.55 var(--sans);
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--accent)}
+  .mono{font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+
+  /* ---------- TOPPBAR ---------- */
+  .topbar{
+    position:sticky;top:0;z-index:20;
+    display:flex;align-items:center;gap:28px;
+    height:56px;padding:0 24px;
+    background:var(--bg);border-bottom:1px solid var(--line);
+  }
+  .brand{
+    font-size:11px;font-weight:600;letter-spacing:.22em;
+    text-transform:uppercase;white-space:nowrap;
+  }
+  .brand span{color:var(--ink-3);font-weight:400;letter-spacing:.14em;margin-left:10px}
+  .nav{display:flex;gap:22px;margin-left:8px}
+  .nav a{
+    font-size:12px;letter-spacing:.06em;text-transform:uppercase;
+    color:var(--ink-3);text-decoration:none;padding:18px 0;
+    border-bottom:2px solid transparent;
+  }
+  .nav a:hover{color:var(--ink)}
+  .nav a.is-active{color:var(--ink);border-bottom-color:var(--ink)}
+  .topbar-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+
+  /* ---------- KNAPPAR ---------- */
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    height:34px;padding:0 14px;border:1px solid var(--line-strong);
+    background:var(--bg);border-radius:2px;cursor:pointer;
+    font:500 13px var(--sans);color:var(--ink);letter-spacing:.01em;
+    text-decoration:none;white-space:nowrap;
+  }
+  .btn:hover{background:var(--bg-soft)}
+  .btn-primary{background:var(--ink);border-color:var(--ink);color:#fff}
+  .btn-primary:hover{background:#000}
+  .btn-dash{
+    height:34px;padding:0 14px;border:1px dashed var(--line-strong);
+    background:var(--bg);border-radius:2px;cursor:pointer;
+    font:500 13px var(--sans);color:var(--ink-2);
+  }
+  .btn-dash:hover{border-color:var(--ink);color:var(--ink)}
+  .btn-ghost{
+    border:0;background:none;cursor:pointer;padding:4px 6px;
+    font-size:12px;color:var(--ink-3);border-radius:2px;
+  }
+  .btn-ghost:hover{background:var(--bg-soft);color:var(--ink)}
+  .btn-file{position:relative;overflow:hidden}
+  .btn-file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+
+  /* ---------- SUBBAR ---------- */
+  .subbar{
+    border-bottom:1px solid var(--line);background:var(--bg-soft);
+    padding:10px 24px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  }
+  .crumb{font-size:12px;color:var(--ink-3);letter-spacing:.02em}
+  .crumb b{color:var(--ink);font-weight:500}
+  .crumb .sep{margin:0 8px;color:var(--line-strong)}
+
+  .pill{
+    display:inline-flex;align-items:center;gap:7px;
+    height:22px;padding:0 9px;border:1px solid var(--line-strong);
+    border-radius:2px;font-size:10.5px;letter-spacing:.1em;
+    text-transform:uppercase;color:var(--ink-2);background:var(--bg);
+  }
+  .pill::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ink-3)}
+  .pill--draft::before{background:#c99700}
+  .pill--dna::before{background:var(--accent)}
+  .subbar .spacer{margin-left:auto}
+
+  /* ---------- LAYOUT ---------- */
+  .layout{
+    display:grid;grid-template-columns:minmax(0,1fr) 300px;
+    gap:56px;max-width:1280px;margin:0 auto;padding:36px 24px 120px;
+  }
+  @media (max-width:920px){
+    .layout{grid-template-columns:1fr;gap:36px;padding-bottom:72px}
+    .col-side{position:static !important}
+    .nav{display:none}
+  }
+
+  /* ---------- SEKTIONER ---------- */
+  .section{padding:32px 0;border-top:1px solid var(--line)}
+  .section:first-child{padding-top:0;border-top:0}
+  .section-head{display:flex;align-items:baseline;gap:14px;margin-bottom:6px}
+  .section-num{
+    font:11px/1 var(--mono);color:var(--ink-3);letter-spacing:.08em;
+    padding-top:2px;
+  }
+  .section-title{
+    font-size:12.5px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
+  }
+  .section-desc{
+    font-size:12.5px;color:var(--ink-3);margin:0 0 22px 0;max-width:62ch;
+    padding-left:0;
+  }
+
+  /* ---------- FÄLT ---------- */
+  .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:18px 16px}
+  @media (max-width:760px){
+    .grid{grid-template-columns:1fr}
+    .grid > *{grid-column:1 / -1 !important}
+  }
+  .c2{grid-column:span 2}.c3{grid-column:span 3}.c4{grid-column:span 4}
+  .c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}
+  .c8{grid-column:span 8}.c9{grid-column:span 9}.c12{grid-column:span 12}
+
+  .field{display:flex;flex-direction:column;min-width:0}
+  label,.lbl{
+    display:block;margin-bottom:6px;
+    font-size:10.5px;font-weight:500;letter-spacing:.1em;
+    text-transform:uppercase;color:var(--ink-3);
+  }
+  label .req{color:var(--accent);margin-left:3px}
+  input,select,textarea{
+    width:100%;height:36px;padding:8px 10px;
+    font:inherit;font-size:13.5px;color:var(--ink);
+    background:var(--bg);border:1px solid var(--line-strong);border-radius:2px;
+    font-family:var(--sans);
+  }
+  textarea{height:auto;min-height:96px;resize:vertical;line-height:1.6}
+  input:focus,select:focus,textarea:focus{
+    outline:none;border-color:var(--ink);box-shadow:0 0 0 3px rgba(17,17,17,.06);
+  }
+  input[readonly]{background:var(--bg-soft);color:var(--ink-2)}
+  input::placeholder,textarea::placeholder{color:#b3b3b3}
+  select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--ink-3) 50%),linear-gradient(135deg,var(--ink-3) 50%,transparent 50%);background-position:calc(100% - 15px) 15px,calc(100% - 10px) 15px;background-size:5px 5px;background-repeat:no-repeat;padding-right:28px}
+  .hint{font-size:11px;color:var(--ink-3);margin-top:5px}
+  .err{font-size:11px;color:#a4262c;margin-top:5px}
+
+  /* ---------- TABELL ---------- */
+  .table{width:100%;border-collapse:collapse;font-size:13px}
+  .table th{
+    text-align:left;padding:8px 10px;border-bottom:1px solid var(--line-strong);
+    font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--ink-3);white-space:nowrap;
+  }
+  .table td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+  .table tbody tr:hover{background:#fcfcfc}
+  .table td.right,.table th.right{text-align:right}
+  .table .muted{color:var(--ink-3)}
+  .table-wrap{overflow-x:auto;margin-bottom:18px}
+
+  /* ---------- BOSTAD ---------- */
+  .residence{padding:22px 0;border-top:1px dashed var(--line)}
+  .residence:first-of-type{border-top:0;padding-top:4px}
+  .residence-head{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+  .residence-index{
+    font:11px/1 var(--mono);letter-spacing:.1em;color:var(--ink-3);
+    text-transform:uppercase;
+  }
+  .residence-head .btn-ghost{margin-left:auto}
+  .subrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:16px}
+  .subrow > .lbl{margin:0;min-width:92px}
+  .subrow input[type=text]{max-width:280px;height:32px;font-size:13px}
+
+  /* ---------- CHIPS ---------- */
+  .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .chip{
+    display:inline-flex;align-items:center;gap:4px;
+    height:27px;padding:0 4px 0 10px;border:1px solid var(--line-strong);
+    border-radius:2px;background:var(--bg-soft);font-size:12.5px;
+  }
+  .chip button{
+    border:0;background:none;cursor:pointer;color:var(--ink-3);
+    font-size:14px;line-height:1;padding:2px 4px;border-radius:2px;
+  }
+  .chip button:hover{background:#eaeaea;color:var(--ink)}
+  .chip--edit{padding:0 4px 0 0;border-color:var(--ink);background:var(--bg)}
+  .chip--edit input{
+    border:0;height:25px;width:130px;padding:0 8px;font-size:12.5px;
+    background:transparent;box-shadow:none !important;
+  }
+  .chip-add{
+    height:27px;padding:0 10px;border:1px dashed var(--line-strong);
+    background:var(--bg);border-radius:2px;cursor:pointer;
+    font-size:12.5px;color:var(--ink-2);
+  }
+  .chip-add:hover{border-color:var(--ink);color:var(--ink)}
+
+  /* ---------- KÄLLOR / FILER ---------- */
+  .file{
+    display:inline-flex;align-items:center;gap:6px;
+    font-size:12.5px;color:var(--accent);text-decoration:none;
+    border-bottom:1px dotted currentColor;
+  }
+  .file::before{content:"↥";font-size:12px}
+  .source-add{
+    border:1px solid var(--line);background:var(--bg-soft);
+    border-radius:2px;padding:18px;
+  }
+  .source-add .grid{align-items:end}
+  .source-add .actions{display:flex;align-items:end}
+
+  /* ---------- SIDOPANEL ---------- */
+  .col-side{
+    position:sticky;top:80px;align-self:start;
+    display:flex;flex-direction:column;gap:16px;
+  }
+  .panel{border:1px solid var(--line);border-radius:2px;padding:16px}
+  .panel-title{
+    font-size:10.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--ink-3);margin:0 0 14px 0;
+  }
+  .kv{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:12.5px}
+  .kv:first-of-type{border-top:0;padding-top:0}
+  .kv dt{color:var(--ink-3);margin:0}
+  .kv dd{margin:0;text-align:right}
+
+  .meter-row{padding:9px 0;border-top:1px solid var(--line)}
+  .meter-row:first-of-type{border-top:0;padding-top:0}
+  .meter-top{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px}
+  .meter-top span:last-child{font-family:var(--mono);font-size:11.5px;color:var(--ink-2)}
+  .meter{height:2px;background:#ececec;position:relative;overflow:hidden}
+  .meter i{position:absolute;inset:0 auto 0 0;background:var(--ink)}
+  .meter i.is-warn{background:var(--warn)}
+
+  .alert{
+    display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line);
+    font-size:12.5px;line-height:1.45;
+  }
+  .alert:first-of-type{border-top:0;padding-top:0}
+  .alert .dot{
+    flex:0 0 auto;width:6px;height:6px;border-radius:50%;margin-top:6px;background:var(--warn);
+  }
+  .alert a{font-size:12px;text-decoration:none;border-bottom:1px dotted currentColor;white-space:nowrap}
+
+  .log{list-style:none;margin:0;padding:0}
+  .log li{
+    display:grid;grid-template-columns:1fr;gap:1px;
+    padding:8px 0;border-top:1px solid var(--line);font-size:12px;
+  }
+  .log li:first-child{border-top:0;padding-top:0}
+  .log time{font-family:var(--mono);font-size:11px;color:var(--ink-3)}
+  .log b{font-weight:500}
+
+  /* ---------- SLUTÅTGÄRDER ---------- */
+  .form-actions{
+    display:flex;gap:10px;justify-content:flex-end;
+    padding-top:24px;border-top:1px solid var(--line);margin-top:8px;
+  }
+  .form-actions .left{margin-right:auto;font-size:12px;color:var(--ink-3);align-self:center}
+</style>
+</head>
+<body>
+
+<!-- ============ TOPPBAR ============ -->
+<header class="topbar">
+  <div class="brand">Sensommarnatt<span>Släktforskning</span></div>
+  <nav class="nav">
+    <a href="#">Översikt</a>
+    <a href="#" class="is-active">Personakter</a>
+    <a href="#">Källor</a>
+    <a href="#">DNA-kluster</a>
+    <a href="#">Träd</a>
+  </nav>
+  <div class="topbar-actions">
+    <button class="btn" type="button">Avbryt</button>
+    <button class="btn" type="button">Spara utkast</button>
+    <button class="btn btn-primary" type="button">Spara personakt</button>
+  </div>
+</header>
+
+<!-- ============ SUBBAR ============ -->
+<div class="subbar">
+  <div class="crumb">
+    Personakter<span class="sep">/</span><b>Anna Sofia Sandberg</b><span class="sep">/</span>Redigera
+  </div>
+  <span class="pill pill--draft">Utkast</span>
+  <span class="pill pill--dna">DNA kopplat</span>
+  <span class="spacer"></span>
+  <span class="mono" style="color:var(--ink-3)">SN-0001-4F2A</span>
+</div>
+
+<!-- ============ LAYOUT ============ -->
+<div class="layout">
+
+  <!-- ================= HUVUDKOLUMN ================= -->
+  <main class="col-main">
+
+    <!-- 01 IDENTITET -->
+    <section class="section">
+      <div class="section-head">
+        <div class="section-num">01</div>
+        <h2 class="section-title">Identitet</h2>
+      </div>
+      <p class="section-desc">Endast ett namn krävs. Övriga fält kan lämnas tomma och kompletteras senare.</p>
+
+      <div class="grid">
+        <div class="field c3">
+          <label for="fnamn">Förnamn <span class="req">•</span></label>
+          <input id="fnamn" type="text" value="Anna Sofia">
+        </div>
+        <div class="field c3">
+          <label for="mnamn">Mellannamn</label>
+          <input id="mnamn" type="text" value="">
+        </div>
+        <div class="field c3">
+          <label for="enamn">Efternamn <span class="req">•</span></label>
+          <input id="enamn" type="text" value="Sandberg">
+        </div>
+        <div class="field c3">
+          <label for="tnamn">Tilltalsnamn</label>
+          <input id="tnamn" type="text" value="Anna">
+        </div>
+
+        <div class="field c3">
+          <label for="flicknamn">Flicknamn</label>
+          <input id="flicknamn" type="text" value="Lindqvist">
+        </div>
+        <div class="field c5">
+          <label for="altnamn">Alternativa stavningar</label>
+          <input id="altnamn" type="text" value="Anna Sophia Sandberg">
+          <div class="hint">Separera med semikolon.</div>
+        </div>
+        <div class="field c2">
+          <label for="kon">Kön</label>
+          <select id="kon">
+            <option>Kvinna</option>
+            <option>Man</option>
+            <option>Okänt</option>
+            <option>Annat</option>
+          </select>
+        </div>
+        <div class="field c2">
+          <label for="status">Levnadsstatus</label>
+          <select id="status">
+            <option>Avliden</option>
+            <option>Levande</option>
+            <option>Okänt</option>
+          </select>
+        </div>
+
+        <div class="field c3">
+          <label for="integritet">Integritet</label>
+          <select id="integritet">
+            <option>Publik</option>
+            <option>Intern</option>
+            <option>Privat / levande person</option>
+          </select>
+        </div>
+        <div class="field c3">
+          <label for="visningsnamn">Visas i träd som</label>
+          <input id="visningsnamn" type="text" value="Anna Sofia Sandberg">
+        </div>
+        <div class="field c6">
+          <label for="personid">Person-ID (systemgenererat)</label>
+          <input id="personid" class="mono" type="text" value="SN-0001-4F2A" readonly>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 LIVSHÄNDELSER -->
+    <section class="section">
+      <div class="section-head">
+        <div class="section-num">02</div>
+        <h2 class="section-title">Livshändelser</h2>
+      </div>
+      <p class="section-desc">Varje händelse kan kopplas till en källa och en konfidensgrad. Datumtypen styr hur datumet tolkas i trädet.</p>
+
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Typ</th>
+              <th>Datum</th>
+              <th>Datumtyp</th>
+              <th>Ort / församling</th>
+              <th>Källa</th>
+              <th>Konfidens</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Födelse</td>
+              <td class="mono">1862-03-14</td>
+              <td class="muted">Exakt</td>
+              <td>Falu Kristine, Dalarna</td>
+              <td><a class="file" href="#">C:12 s. 88</a></td>
+              <td>Säker</td>
+              <td class="right"><button class="btn-ghost" type="button">Ta bort</button></td>
+            </tr>
+            <tr>
+              <td>Dop</td>
+              <td class="mono">1862-03-18</td>
+              <td class="muted">Exakt</td>
+              <td>Falu Kristine, Dalarna</td>
+              <td><a class="file" href="#">C:12 s. 88</a></td>
+              <td>Säker</td>
+              <td class="right"><button class="btn-ghost" type="button">Ta bort</button></td>
+            </tr>
+            <tr>
+              <td>Vigsel</td>
+              <td class="mono">1885-11-02</td>
+              <td class="muted">Exakt</td>
+              <td>Falu Kristine, Dalarna</td>
+              <td><a class="file" href="#">E:4 s. 21</a></td>
+              <td>Trolig</td>
+              <td class="right"><button class="btn-ghost" type="button">Ta bort</button></td>
+            </tr>
+            <tr>
+              <td>Död</td>
+              <td class="mono">1931-06-09</td>
+              <td class="muted">Exakt</td>
+              <td>Stora Tuna, Dalarna</td>
+              <td class="muted">— saknas</td>
+              <td>Säker</td>
+              <td class="right"><button class="btn-ghost" type="button">Ta bort</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <button class="btn-dash" type="button">+ Lägg till händelse</button>
+    </section>
+
+    <!-- 03 BOSTADSHISTORIK -->
+    <section class="section">
+      <div class="section-head">
+        <div class="section-num">03</div>
+        <h2 class="section-title">Bostadshistorik &amp; förflyttning</h2>
+      </div>
+      <p class="section-desc">Följ personens rörelse över tid. Ange år, adress, ort, län och församling. Lägg till medboende med <b>+</b> – de kan sedan kopplas som relationer eller ingå i ett DNA-kluster.</p>
+
+      <div id="residences">
+
+        <!-- BOSTAD 01 -->
+        <article class="residence">
+          <div class="residence-head">
+            <span class="residence-index">Bostad 01</span>
+            <span class="mono" style="color:var(--ink-3)">1887 – 1891</span>
+            <button class="btn-ghost" type="button" onclick="this.closest('.residence').remove()">Ta bort</button>
+          </div>
+
+          <div class="grid">
+            <div class="field c2">
+              <label>Från (år)</label>
+              <input class="mono" type="text" inputmode="numeric" value="1887" placeholder="ÅÅÅÅ">
+            </div>
+            <div class="field c2">
+              <label>Till (år)</label>
+              <input class="mono" type="text" inputmode="numeric" value="1891" placeholder="ÅÅÅÅ">
+            </div>
+            <div class="field c8">
+              <label>Adress</label>
+              <input type="text" value="Kvarteret Kopparslagaren 4">
+            </div>
+
+            <div class="field c3">
+              <label>Ort</label>
+              <input type="text" value="Falun">
+            </div>
+            <div class="field c3">
+              <label>Län</label>
+              <input type="text" value="Dalarna">
+            </div>
+            <div class="field c3">
+              <label>Församling</label>
+              <input type="text" value="Falu Kristine">
+            </div>
+            <div class="field c3">
+              <label>Koordinater</label>
+              <input class="mono" type="text" value="60.6067, 15.6300" placeholder="lat, long">
+              <div class="hint">Metadata – används för kartvy.</div>
+            </div>
+          </div>
+
+          <div class="subrow">
+            <span class="lbl">Medboende</span>
+            <div class="chips">
+              <span class="chip">Erik Sandberg <button type="button" data-chip-remove aria-label="Ta bort Erik Sandberg">×</button></span>
+              <span class="chip">Lars Sandberg <button type="button" data-chip-remove aria-label="Ta bort Lars Sandberg">×</button></span>
+              <button class="chip-add" type="button" data-chip-add>+ Lägg till</button>
+            </div>
+          </div>
+
+          <div class="subrow">
+            <span class="lbl">Källa</span>
+            <input type="text" value="Falu Kristine AI:27b s. 412">
+          </div>
+        </article>
+
+        <!-- BOSTAD 02 -->
+        <article class="residence">
+          <div class="residence-head">
+            <span class="residence-index">Bostad 02</span>
+            <span class="mono" style="color:var(--ink-3)">1891 – 1904</span>
+            <button class="btn-ghost" type="button" onclick="this.closest('.residence').remove()">Ta bort</button>
+          </div>
+
+          <div class="grid">
+            <div class="field c2">
+              <label>Från (år)</label>
+              <input class="mono" type="text" inputmode="numeric" value="1891" placeholder="ÅÅÅÅ">
+            </div>
+            <div class="field c2">
+              <label>Till (år)</label>
+              <input class="mono" type="text" inputmode="numeric" value="1904" placeholder="ÅÅÅÅ">
+            </div>
+            <div class="field c8">
+              <label>Adress</label>
+              <input type="text" value="Backa 12">
+            </div>
+
+            <div class="field c3">
+              <label>Ort</label>
+              <input type="text" value="Borlänge">
+            </div>
+            <div class="field c3">
+              <label>Län</label>
+              <input type="text" value="Dalarna">
+            </div>
+            <div class="field c3">
+              <label>Församling</label>
+              <input type="text" value="Stora Tuna">
+            </div>
+            <div class="field c3">
+              <label>Koordinater</label>
+              <input class="mono" type="text" value="60.4856, 15.4363" placeholder="lat, long">
+            </div>
+          </div>
+
+          <div class="subrow">
+            <span class="lbl">Medboende</span>
+            <div class="chips">
+              <span class="chip">Erik Sandberg <button type="button" data-chip-remove aria-label="Ta bort Erik Sandberg">×</button></span>
+              <span class="chip">Maria Sandberg <button type="button" data-chip-remove aria-label="Ta bort Maria Sandberg">×</button></span>
+              <button class="chip-add" type="button" data-chip-add>+ Lägg till</button>
+            </div>
+          </div>
+
+          <div class="subrow">
+            <span class="lbl">Källa</span>
+            <input type="text" value="Stora Tuna AII:9 s. 233">
+          </div>
+        </article>
+
+      </div>
+
+      <button class="btn-dash" type="button" data-add-residence style="margin-top:20px">+ Lägg till bostad</button>
+    </section>
+
+    <!-- 04 RELATIONER -->
+    <section class="section">
+      <div class="section-head">
+        <div class="section-num">04</div>
+        <h2 class="section-title">Relationer</h2>
+      </div>
+      <p class="section-desc">Länka till befintlig person eller skapa en ny direkt i listan. Dubblettkontroll körs vid länkning.</p>
+
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr><th>Roll</th><th>Person</th><th>Typ</th><th>År</th><th>Källa</th><th></th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Make</td><td>Erik Sandberg</td><td>Biologisk</td><td class="mono">1885</td><td><a class="file" href="#">E:4 s. 21</a></td><td class="right"><button class="btn-ghost" type="button">Ta bort</button></td></tr>
+            <tr><td>Far</td><td>Lars Lindqvist</td><td>Biologisk</td><td class="mono">—</td><td><a class="file" href="#">C:12 s. 88</a></td><td class="right"><button class="btn-ghost" type="button">Ta bort</button></td></tr>
+            <tr><td>Mor</td><td>Kerstin Lindqvist</td><td>Biologisk</td><td class="mono">—</td><td><a class="file" href="#">C:12 s. 88</a></td><td class="right"><button class="btn-ghost" type="button">Ta bort</button></td></tr>
+            <tr><td>Barn</td><td>Maria Sandberg</td><td>Biologisk</td><td class="mono">1892</td><td class="muted">— saknas</td><td class="right"><button class="btn-ghost" type="button">Ta bort</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <button class="btn-dash" type="button">+ Lägg till relation</button>
+    </section>
+
+    <!-- 05 KÄLLOR -->
+    <section class="section">
+      <div class="section-head">
+        <div class="section-num">05</div>
+        <h2 class="section-title">Källor</h2>
+      </div>
+      <p class="section-desc">Namnge varje källa och ladda upp tillhörande dokument (PDF, JPG, PNG). Källan kan sedan kopplas till enskilda uppgifter i akten.</p>
+
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr><th>Namn</th><th>Typ</th><th>Referens</th><th>Dokument</th><th>Åtkomst</th><th></th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Falu Kristine husförhör</td>
+              <td class="muted">Kyrkobok</td>
+              <td class="mono">AI:27b s. 412</td>
+              <td><a class="file" href="#">husforhor_1887.pdf</a></td>
+              <td class="mono">2026-11-26</td>
+              <td class="right"><button class="btn-ghost" type="button">Ta bort</button></td>
+            </tr>
+            <tr>
+              <td>Falu Kristine födelsebok</td>
+              <td class="muted">Kyrkobok</td>
+              <td class="mono">C:12 s. 88</td>
+              <td><a class="file" href="#">fodelse_1862.pdf</a></td>
+              <td class="mono">2026-11-24</td>
+              <td class="right"><button class="btn-ghost" type="button">Ta bort</button></td>
+            </tr>
+            <tr>
+              <td>Bouppteckning Anna Sofia Sandberg</td>
+              <td class="muted">Arkivhandling</td>
+              <td class="mono">Kopparbergs TR 1931</td>
+              <td class="muted">— ingen fil</td>
+              <td class="mono">2026-11-26</td>
+              <td class="right"><button class="btn-ghost" type="button">Ta bort</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="source-add">
+        <div class="grid">
+          <div class="field c4">
+            <label>Källans namn</label>
+            <input type="text" placeholder="T.ex. Stora Tuna husförhör AI:9">
+          </div>
+          <div class="field c2">
+            <label>Typ</label>
+            <select>
+              <option>Kyrkobok</option>
+              <option>Arkivhandling</option>
+              <option>Register</option>
+              <option>Webbplats</option>
+              <option>Intervju</option>
+              <option>Annat</option>
+            </select>
+          </div>
+          <div class="field c2">
+            <label>Referens</label>
+            <input class="mono" type="text" placeholder="AI:9 s. 233">
+          </div>
+          <div class="field c2">
+            <label>Åtkomstdatum</label>
+            <input class="mono" type="date" value="2026-11-26">
+          </div>
+          <div class="field c2 actions">
+            <label class="btn btn-file" style="margin:0;width:100%">
+              Välj fil
+              <input type="file" accept=".pdf,.jpg,.jpeg,.png">
+            </label>
+          </div>
+          <div class="field c12">
+            <label>Anteckning / citat</label>
+            <textarea placeholder="Utdrag ur källan…" style="min-height:64px"></textarea>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;margin-top:14px">
+          <button class="btn" type="button">+ Lägg till källa</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 06 DNA -->
+    <section class="section">
+      <div class="section-head">
+        <div class="section-num">06</div>
+        <h2 class="section-title">DNA &amp; kluster</h2>
+      </div>
+      <p class="section-desc">DNA-data används för att verifiera grenar och bygga kluster. Koppla personen till ett eller flera kluster.</p>
+
+      <div class="grid">
+        <div class="field c3">
+          <label>Kit-ID</label>
+          <input class="mono" type="text" value="SN-K-0142">
+        </div>
+        <div class="field c3">
+          <label>Testtyp</label>
+          <select>
+            <option>Autosomal (auDNA)</option>
+            <option>Y-DNA</option>
+            <option>mtDNA</option>
+          </select>
+        </div>
+        <div class="field c3">
+          <label>Haplogrupp (mtDNA)</label>
+          <input class="mono" type="text" value="H1a1">
+        </div>
+        <div class="field c3">
+          <label>Totalt cM</label>
+          <input class="mono" type="text" inputmode="numeric" value="3487">
+        </div>
+
+        <div class="field c12">
+          <label>Klustertillhörighet</label>
+          <div class="chips">
+            <span class="chip">Kluster A · Sandberg <button type="button" data-chip-remove aria-label="Ta bort Kluster A">×</button></span>
+            <span class="chip">Kluster C · Lindqvist <button type="button" data-chip-remove aria-label="Ta bort Kluster C">×</button></span>
+            <button class="chip-add" type="button" data-chip-add>+ Koppla kluster</button>
+          </div>
+        </div>
+
+        <div class="field c12">
+          <label>DNA-anteckning</label>
+          <textarea>Kärnperson i kluster A. Koppling till Sandberg-grenen bekräftad via två matchningar &gt; 90 cM. Kluster C är ännu ej verifierat – kräver ytterligare en matchning över 40 cM.</textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- 07 ANTECKNINGAR -->
+    <section class="section">
+      <div class="section-head">
+        <div class="section-num">07</div>
+        <h2 class="section-title">Anteckningar</h2>
+      </div>
+      <div class="grid">
+        <div class="field c12">
+          <label>Forskningsanteckningar</label>
+          <textarea>Saknar dödsattest – beställ från Riksarkivet. Kontrollera om Maria Sandberg flyttade med till Stora Tuna 1891.</textarea>
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <span class="left">Osparade ändringar · utkast sparas automatiskt var 30 sek</span>
+        <button class="btn" type="button">Avbryt</button>
+        <button class="btn" type="button">Spara utkast</button>
+        <button class="btn btn-primary" type="button">Spara personakt</button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ================= SIDOPANEL ================= -->
+  <aside class="col-side">
+
+    <div class="panel">
+      <h3 class="panel-title">Status</h3>
+      <dl class="kv" style="margin:0">
+        <dt>Tillstånd</dt><dd>Utkast</dd>
+        <dt>Person-ID</dt><dd class="mono">SN-0001-4F2A</dd>
+        <dt>Skapad</dt><dd class="mono">2026-11-24</dd>
+        <dt>Senast ändrad</dt><dd class="mono">2026-11-26 14:32</dd>
+        <dt>Ansvarig</dt><dd>JN</dd>
+      </dl>
+    </div>
+
+    <div class="panel">
+      <h3 class="panel-title">Datakvalitet</h3>
+
+      <div class="meter-row">
+        <div class="meter-top"><span>Uppgifter med källa</span><span>11 / 16</span></div>
+        <div class="meter"><i style="width:69%"></i></div>
+      </div>
+      <div class="meter-row">
+        <div class="meter-top"><span>Huvudhändelser</span><span>4 / 5</span></div>
+        <div class="meter"><i style="width:80%"></i></div>
+      </div>
+      <div class="meter-row">
+        <div class="meter-top"><span>Relationer</span><span>3 / 4</span></div>
+        <div class="meter"><i class="is-warn" style="width:75%"></i></div>
+      </div>
+      <div class="meter-row">
+        <div class="meter-top"><span>DNA kopplat</span><span>Ja</span></div>
+        <div class="meter"><i style="width:100%"></i></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3 class="panel-title">Varningar</h3>
+      <div class="alert">
+        <span class="dot"></span>
+        <div>Möjlig dubblett: <b>Anna S. Sandberg</b> (f. 1862, Falu Kristine).<br><a href="#">Granska</a></div>
+      </div>
+      <div class="alert">
+        <span class="dot"></span>
+        <div>2 uppgifter saknar källa.<br><a href="#">Visa uppgifter</a></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3 class="panel-title">Ändringslogg</h3>
+      <ul class="log">
+        <li><time>2026-11-26 14:32 · JN</time><b>Bostad 02 tillagd</b></li>
+        <li><time>2026-11-26 11:08 · JN</time><span>Källa ”AI:27b” kopplad till födelse</span></li>
+        <li><time>2026-11-25 09:14 · JN</time><span>DNA-kluster C tillagt</span></li>
+        <li><time>2026-11-24 16:45 · JN</time><span>Personakt skapad</span></li>
+      </ul>
+    </div>
+
+  </aside>
+</div>
+
+<script>
+  /* ---- Lägg till / ta bort medboende-chips ---- */
+  document.addEventListener('click', function (e) {
+    var rm = e.target.closest('[data-chip-remove]');
+    if (rm) { rm.closest('.chip').remove(); return; }
+
+    var add = e.target.closest('[data-chip-add]');
+    if (add) {
+      var list = add.closest('.chips');
+      var chip = document.createElement('span');
+      chip.className = 'chip chip--edit';
+      chip.innerHTML = '<input type="text" placeholder="Namn" aria-label="Lägg till namn">';
+      list.insertBefore(chip, add);
+      chip.querySelector('input').focus();
+    }
+  });
+
+  /* Enter = bekräfta, Esc = avbryt */
+  document.addEventListener('keydown', function (e) {
+    if (!e.target.matches('.chip--edit input')) return;
+    if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
+    if (e.key === 'Escape') { e.target.value = ''; e.target.blur(); }
+  });
+
+  /* Blur = skapa chip (blur bubblar inte – capture) */
+  document.addEventListener('blur', function (e) {
+    if (!e.target.matches('.chip--edit input')) return;
+    var chip = e.target.closest('.chip');
+    var val = e.target.value.trim();
+    if (!val) { chip.remove(); return; }
+    chip.classList.remove('chip--edit');
+    chip.textContent = val;
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('data-chip-remove', '');
+    b.setAttribute('aria-label', 'Ta bort ' + val);
+    b.textContent = '×';
+    chip.appendChild(b);
+  }, true);
+
+  /* ---- Lägg till ny bostad ---- */
+  document.querySelector('[data-add-residence]').addEventListener('click', function () {
+    var list = document.getElementById('residences');
+    var first = list.querySelector('.residence');
+    var clone = first.cloneNode(true);
+
+    clone.querySelectorAll('input, textarea').forEach(function (i) { i.value = ''; });
+    clone.querySelectorAll('.chip').forEach(function (c) { c.remove(); });
+    clone.querySelectorAll('.chip-add').forEach(function (c) { c.style.display = ''; });
+
+    list.appendChild(clone);
+    renumber();
+    clone.querySelector('input').focus();
+  });
+
+  function renumber() {
+    document.querySelectorAll('#residences .residence').forEach(function (r, i) {
+      r.querySelector('.residence-index').textContent = 'Bostad ' + String(i + 1).padStart(2, '0');
+    });
+  }
+</script>
+</body>
+</html>

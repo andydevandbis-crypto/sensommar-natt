@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sensommarnatt · Översikt</title>
+<style>
+  :root{
+    --bg:#ffffff; --bg-soft:#fafafa;
+    --line:#e3e3e3; --line-strong:#c8c8c8;
+    --ink:#111111; --ink-2:#555555; --ink-3:#8c8c8c;
+    --accent:#0d5c66; --warn:#8a5a00;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font:14px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .mono{font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+
+  /* TOPPBAR */
+  .topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:28px;height:56px;padding:0 24px;background:var(--bg);border-bottom:1px solid var(--line)}
+  .brand{font-size:11px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;white-space:nowrap}
+  .brand span{color:var(--ink-3);font-weight:400;letter-spacing:.14em;margin-left:10px}
+  .nav{display:flex;gap:22px;margin-left:8px}
+  .nav a{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);padding:18px 0;border-bottom:2px solid transparent;text-decoration:none}
+  .nav a:hover{color:var(--ink);text-decoration:none}
+  .nav a.is-active{color:var(--ink);border-bottom-color:var(--ink)}
+  .topbar-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+
+  /* KNAPPAR */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border:1px solid var(--line-strong);background:var(--bg);border-radius:2px;cursor:pointer;font:500 13px var(--sans);color:var(--ink);text-decoration:none;white-space:nowrap}
+  .btn:hover{background:var(--bg-soft);text-decoration:none}
+  .btn-primary{background:var(--ink);border-color:var(--ink);color:#fff}
+  .btn-primary:hover{background:#000}
+  .btn-ghost{border:0;background:none;cursor:pointer;padding:4px 6px;font-size:12px;color:var(--ink-3);border-radius:2px}
+  .btn-ghost:hover{background:var(--bg-soft);color:var(--ink)}
+
+  /* SUBBAR */
+  .subbar{border-bottom:1px solid var(--line);background:var(--bg-soft);padding:10px 24px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;height:42px}
+  .crumb{font-size:12px;color:var(--ink-3);letter-spacing:.02em}
+  .crumb b{color:var(--ink);font-weight:500}
+  .crumb .sep{margin:0 8px;color:var(--line-strong)}
+  .pill{display:inline-flex;align-items:center;gap:7px;height:22px;padding:0 9px;border:1px solid var(--line-strong);border-radius:2px;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2);background:var(--bg)}
+  .pill::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ink-3)}
+  .pill--active::before{background:var(--accent)}
+  .pill--warn::before{background:var(--warn)}
+  .subbar .spacer{margin-left:auto}
+
+  /* LAYOUT */
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:56px;max-width:1320px;margin:0 auto;padding:36px 24px 96px}
+  @media (max-width:980px){.layout{grid-template-columns:1fr;gap:36px}.col-side{position:static !important}.nav{display:none}}
+
+  /* HERO */
+  .hero{padding-bottom:32px;border-bottom:1px solid var(--line)}
+  .hero-eyebrow{font-size:10.5px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-3);margin-bottom:14px}
+  .hero-title{font-size:44px;font-weight:600;letter-spacing:.04em;line-height:1;margin:0 0 18px 0;text-transform:uppercase}
+  .hero-brief{font-size:15px;line-height:1.6;color:var(--ink-2);max-width:64ch;margin:0 0 24px 0}
+  .hero-meta{display:flex;flex-wrap:wrap;gap:32px;font-size:12px;color:var(--ink-3)}
+  .hero-meta div{display:flex;flex-direction:column;gap:3px}
+  .hero-meta b{color:var(--ink);font-weight:500;font-family:var(--mono);font-size:12.5px;letter-spacing:0}
+
+  /* STATS */
+  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:0;border:1px solid var(--line);border-radius:2px;margin:32px 0}
+  @media (max-width:760px){.stats{grid-template-columns:repeat(2,1fr)}.stats .stat:nth-child(2n){border-right:0}.stats .stat:nth-child(n+3){border-top:1px solid var(--line)}}
+  .stat{padding:18px 20px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+  .stat:last-child{border-right:0}
+  .stat-label{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+  .stat-value{font-size:24px;font-weight:500;font-family:var(--mono);font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.02em}
+  .stat-value small{font-size:11px;color:var(--ink-3);font-weight:400;margin-left:4px;letter-spacing:0}
+  .stat-sub{font-size:11.5px;color:var(--ink-3)}
+
+  /* SEKTIONER */
+  .section{padding:36px 0;border-top:1px solid var(--line)}
+  .section:first-of-type{padding-top:0;border-top:0}
+  .section-head{display:flex;align-items:baseline;gap:14px;margin-bottom:6px}
+  .section-num{font:11px/1 var(--mono);color:var(--ink-3);letter-spacing:.08em;padding-top:2px}
+  .section-title{font-size:12.5px;font-weight:600;letter-spacing:.16em;text-transform:uppercase}
+  .section-desc{font-size:12.5px;color:var(--ink-3);margin:0 0 22px 0;max-width:62ch}
+
+  /* TODO */
+  .todo-controls{display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+  .filter-btn{background:none;border:1px solid var(--line-strong);padding:5px 11px;border-radius:2px;cursor:pointer;font:500 11.5px var(--sans);color:var(--ink-3);letter-spacing:.04em}
+  .filter-btn:hover{color:var(--ink)}
+  .filter-btn.is-active{background:var(--ink);border-color:var(--ink);color:#fff}
+  .filter-btn .filter-count{font-family:var(--mono);font-size:10.5px;margin-left:5px;opacity:.7}
+
+  .todo-add{display:grid;grid-template-columns:1fr 110px 120px 130px auto;gap:8px;padding:12px;background:var(--bg-soft);border:1px solid var(--line);border-radius:2px;margin-bottom:18px;align-items:center}
+  @media (max-width:760px){.todo-add{grid-template-columns:1fr 1fr}.todo-add input[type=text]{grid-column:1 / -1}}
+  .todo-add input,.todo-add select{width:100%;height:34px;padding:6px 10px;font:inherit;font-size:13px;color:var(--ink);background:var(--bg);border:1px solid var(--line-strong);border-radius:2px;font-family:var(--sans)}
+  .todo-add input[type=text]{font-family:var(--sans)}
+  .todo-add input[type=date]{font-family:var(--mono);font-size:12px}
+  .todo-add input:focus,.todo-add select:focus{outline:none;border-color:var(--ink);box-shadow:0 0 0 3px rgba(17,17,17,.06)}
+  .todo-add select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--ink-3) 50%),linear-gradient(135deg,var(--ink-3) 50%,transparent 50%);background-position:calc(100% - 15px) 14px,calc(100% - 10px) 14px;background-size:5px 5px;background-repeat:no-repeat;padding-right:26px}
+  .todo-add button{height:34px;padding:0 16px;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:2px;cursor:pointer;font:500 13px var(--sans)}
+
+  .todo-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+  .todo-item{display:grid;grid-template-columns:22px 1fr 60px 90px 100px 28px;gap:14px;align-items:center;padding:13px 4px;border-bottom:1px solid var(--line);transition:background .1s}
+  .todo-item:hover{background:var(--bg-soft)}
+  .todo-item.is-done .todo-title{color:var(--ink-3);text-decoration:line-through}
+  .todo-item.is-done .todo-priority,.todo-item.is-done .todo-cat,.todo-item.is-done .todo-due{opacity:.4}
+  @media (max-width:760px){
+    .todo-item{grid-template-columns:22px 1fr auto auto;gap:10px}
+    .todo-item .todo-cat{display:none}
+    .todo-item .todo-priority{font-size:10px}
+  }
+
+  .todo-check{width:16px;height:16px;border:1px solid var(--line-strong);border-radius:2px;background:var(--bg);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+  .todo-check:hover{border-color:var(--ink)}
+  .todo-check svg{width:10px;height:10px;opacity:0}
+  .todo-item.is-done .todo-check{background:var(--ink);border-color:var(--ink)}
+  .todo-item.is-done .todo-check svg{opacity:1;stroke:#fff}
+
+  .todo-title{font-size:13.5px;line-height:1.4;min-width:0;overflow:hidden;text-overflow:ellipsis}
+
+  .todo-priority{font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);display:flex;align-items:center;gap:6px}
+  .todo-priority::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--line-strong)}
+  .todo-priority.p-high::before{background:var(--ink)}
+  .todo-priority.p-high{color:var(--ink)}
+  .todo-priority.p-med::before{background:var(--ink-3)}
+  .todo-priority.p-med{color:var(--ink-2)}
+
+  .todo-cat{font-size:11px;color:var(--ink-3);letter-spacing:.04em;text-transform:uppercase;font-weight:500}
+  .todo-due{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);text-align:right}
+  .todo-due.is-overdue{color:var(--warn)}
+
+  .todo-delete{border:0;background:none;cursor:pointer;color:var(--ink-3);padding:2px 4px;border-radius:2px;opacity:0;transition:opacity .15s}
+  .todo-item:hover .todo-delete{opacity:1}
+  .todo-delete:hover{color:#a4262c}
+
+  .todo-empty{padding:32px 0;text-align:center;color:var(--ink-3);font-size:13px}
+
+  /* AKTIVITET */
+  .activity{list-style:none;margin:0;padding:0}
+  .activity li{display:grid;grid-template-columns:130px 1fr;gap:16px;padding:11px 0;border-top:1px solid var(--line);font-size:13px}
+  .activity li:first-child{border-top:0;padding-top:0}
+  .activity time{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);letter-spacing:-.01em}
+  .activity b{font-weight:500}
+
+  /* SIDOPANEL */
+  .col-side{position:sticky;top:80px;align-self:start;display:flex;flex-direction:column;gap:16px}
+  .panel{border:1px solid var(--line);border-radius:2px;padding:16px}
+  .panel-title{font-size:10.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);margin:0 0 14px 0}
+  .kv{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:12.5px}
+  .kv:first-of-type{border-top:0;padding-top:0}
+  .kv dt{color:var(--ink-3);margin:0}
+  .kv dd{margin:0;text-align:right}
+
+  .quick-links{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+  .quick-links li{border-top:1px solid var(--line)}
+  .quick-links li:first-child{border-top:0}
+  .quick-links a{display:flex;align-items:center;gap:10px;padding:10px 0;font-size:13px;color:var(--ink);text-decoration:none}
+  .quick-links a:hover{color:var(--accent)}
+  .quick-links a .ql-icon{width:16px;height:16px;color:var(--ink-3);flex-shrink:0}
+  .quick-links a:hover .ql-icon{color:var(--accent)}
+  .quick-links .ql-count{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--ink-3)}
+
+  .alert{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:12.5px;line-height:1.45}
+  .alert:first-of-type{border-top:0;padding-top:0}
+  .alert .dot{flex:0 0 auto;width:6px;height:6px;border-radius:50%;margin-top:6px;background:var(--warn)}
+  .alert .dot--ok{background:var(--accent)}
+  .alert a{font-size:12px;border-bottom:1px dotted currentColor;text-decoration:none;white-space:nowrap}
+  .alert a:hover{text-decoration:none;color:var(--ink)}
+
+  .progress-row{padding:9px 0;border-top:1px solid var(--line)}
+  .progress-row:first-of-type{border-top:0;padding-top:0}
+  .progress-top{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px}
+  .progress-top span:last-child{font-family:var(--mono);font-size:11.5px;color:var(--ink-2)}
+  .progress{height:2px;background:#ececec;position:relative;overflow:hidden}
+  .progress i{position:absolute;inset:0 auto 0 0;background:var(--ink)}
+</style>
+</head>
+<body>
+
+<!-- TOPPBAR -->
+<header class="topbar">
+  <div class="brand">Sensommarnatt<span>Släktforskning</span></div>
+  <nav class="nav">
+    <a href="#" class="is-active">Översikt</a>
+    <a href="#">Personakter</a>
+    <a href="#">Källor</a>
+    <a href="#">DNA-kluster</a>
+    <a href="#">Träd</a>
+  </nav>
+  <div class="topbar-actions">
+    <button class="btn" type="button">Exportera</button>
+    <button class="btn btn-primary" type="button">Nytt uppdrag</button>
+  </div>
+</header>
+
+<!-- SUBBAR -->
+<div class="subbar">
+  <div class="crumb">Projekt<span class="sep">/</span><b>Sensommarnatt</b><span class="sep">/</span>Översikt</div>
+  <span class="pill pill--active">Aktivt</span>
+  <span class="pill">Testperson: Yvonne M. Viberg</span>
+  <span class="spacer"></span>
+  <span class="mono" style="color:var(--ink-3)">Kit MH-3J26N7 · uppdaterad 2026-11-27</span>
+</div>
+
+<div class="layout">
+
+  <!-- HUVUDKOLUMN -->
+  <main class="col-main">
+
+    <!-- HERO -->
+    <section class="hero">
+      <div class="hero-eyebrow">Uppdrag</div>
+      <h1 class="hero-title">Sensommarnatt</h1>
+      <p class="hero-brief">
+        Kartlägg Yvonne Margareta Vibergs släkt via DNA-kluster, källor och hypoteser.
+        Kluster&nbsp;1 är känd gren och används som referens. Kluster&nbsp;2–4 ska identifieras
+        och kopplas till personakter och släktträd.
+      </p>
+      <div class="hero-meta">
+        <div><span>Start</span><b>2026-11-24</b></div>
+        <div><span>Ansvarig</span><b>JN</b></div>
+        <div><span>Testperson</span><b>Yvonne M. Viberg</b></div>
+        <div><span>Källor</span><b>MyHeritage</b></div>
+      </div>
+    </section>
+
+    <!-- STATS -->
+    <div class="stats">
+      <div class="stat">
+        <div class="stat-label">Personer</div>
+        <div class="stat-value">1<small>verifierad</small></div>
+        <div class="stat-sub">+ 5 hypoteser</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Källor</div>
+        <div class="stat-value">3</div>
+        <div class="stat-sub">2 med dokument</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">DNA-kluster</div>
+        <div class="stat-value">4</div>
+        <div class="stat-sub">1 känd · 3 öppna</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Trädspår</div>
+        <div class="stat-value">2</div>
+        <div class="stat-sub">0 sammankopplade</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Öppna uppdrag</div>
+        <div class="stat-value" id="stat-open">—</div>
+        <div class="stat-sub" id="stat-sub-open">laddar…</div>
+      </div>
+    </div>
+
+    <!-- TODO -->
+    <section class="section">
+      <div class="section-head">
+        <div class="section-num">01</div>
+        <h2 class="section-title">Uppdragslista</h2>
+      </div>
+      <p class="section-desc">Alla öppna uppdrag för Sensommarnatt. Lägg till nya, prioritera och markera klara. Sparas lokalt.</p>
+
+      <div class="todo-controls">
+        <button class="filter-btn is-active" data-filter="all">Alla <span class="filter-count" id="f-all">0</span></button>
+        <button class="filter-btn" data-filter="open">Öppna <span class="filter-count" id="f-open">0</span></button>
+        <button class="filter-btn" data-filter="high">Hög prio <span class="filter-count" id="f-high">0</span></button>
+        <button class="filter-btn" data-filter="done">Klara <span class="filter-count" id="f-done">0</span></button>
+      </div>
+
+      <form class="todo-add" id="todo-add-form">
+        <input type="text" id="todo-input" placeholder="Nytt uppdrag…" required>
+        <select id="todo-priority">
+          <option value="high">Hög</option>
+          <option value="med" selected>Medel</option>
+          <option value="low">Låg</option>
+        </select>
+        <select id="todo-category">
+          <option value="dna">DNA</option>
+          <option value="kallor">Källor</option>
+          <option value="trad">Träd</option>
+          <option value="personakter">Personakter</option>
+          <option value="ovrigt">Övrigt</option>
+        </select>
+        <input type="date" id="todo-due">
+        <button type="submit">+ Lägg till</button>
+      </form>
+
+      <ul class="todo-list" id="todo-list"></ul>
+      <div class="todo-empty" id="todo-empty" style="display:none">Inga uppdrag matchar filtret.</div>
+    </section>
+
+    <!-- AKTIVITET -->
+    <section class="section">
+      <div class="section-head">
+        <div class="section-num">02</div>
+        <h2 class="section-title">Senaste aktivitet</h2>
+      </div>
+      <ul class="activity">
+        <li><time>2026-11-27 09:14</time><span><b>Spår B</b> skapat i släktträdet – Hedberg-hypotes med mellannod.</span></li>
+        <li><time>2026-11-26 16:40</time><span>Kluster&nbsp;1 markerad som <b>känd gren</b> – används som referens.</span></li>
+        <li><time>2026-11-26 15:22</time><span>AutoClusters importerat från MyHeritage (<b>MH-3J26N7</b>) – 99 matchningar, 4 kluster.</span></li>
+        <li><time>2026-11-26 11:08</time><span>Källa <b>AI:27b</b> kopplad till personakt Yvonne M. Viberg.</span></li>
+        <li><time>2026-11-24 16:45</time><span>Personakt <b>Yvonne Margareta Viberg</b> skapad.</span></li>
+      </ul>
+    </section>
+
+  </main>
+
+  <!-- SIDOPANEL -->
+  <aside class="col-side">
+
+    <div class="panel">
+      <h3 class="panel-title">Snabblänkar</h3>
+      <ul class="quick-links">
+        <li><a href="#">
+          <svg class="ql-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="5" r="2.5"/><path d="M3 14c0-2.8 2.2-5 5-5s5 2.2 5 5"/></svg>
+          Personakter <span class="ql-count">1</span>
+        </a></li>
+        <li><a href="#">
+          <svg class="ql-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 2h8l3 3v9H3z"/><path d="M5 8h6M5 11h4"/></svg>
+          Källor <span class="ql-count">3</span>
+        </a></li>
+        <li><a href="#">
+          <svg class="ql-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="5" cy="5" r="2"/><circle cx="11" cy="5" r="2"/><circle cx="8" cy="11" r="2"/><path d="M6 6.5L7.5 9.5M10 6.5L8.5 9.5M7 5h2"/></svg>
+          DNA-kluster <span class="ql-count">4</span>
+        </a></li>
+        <li><a href="#">
+          <svg class="ql-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 2v12M5 5h6M4 13h8"/><circle cx="8" cy="4" r="1.5"/></svg>
+          Släktträd <span class="ql-count">2 spår</span>
+        </a></li>
+      </ul>
+    </div>
+
+    <div class="panel">
+      <h3 class="panel-title">Projektstatus</h3>
+      <div class="progress-row">
+        <div class="progress-top"><span>Identifierade kluster</span><span>1 / 4</span></div>
+        <div class="progress"><i style="width:25%"></i></div>
+      </div>
+      <div class="progress-row">
+        <div class="progress-top"><span>Uppdrag klara</span><span id="progress-todo">0 / 0</span></div>
+        <div class="progress"><i id="progress-bar" style="width:0%"></i></div>
+      </div>
+      <div class="progress-row">
+        <div class="progress-top"><span>Källor med dokument</span><span>2 / 3</span></div>
+        <div class="progress"><i style="width:67%"></i></div>
+      </div>
+      <div class="progress-row">
+        <div class="progress-top"><span>Sammankopplade spår</span><span>0 / 1</span></div>
+        <div class="progress"><i style="width:0%"></i></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3 class="panel-title">Signaler</h3>
+      <div class="alert">
+        <span class="dot"></span>
+        <div><b>Två trädspår är okopplade.</b> Hedberg-grenen saknar koppling till Spår&nbsp;1.<br><a href="#">Öppna träd</a></div>
+      </div>
+      <div class="alert">
+        <span class="dot"></span>
+        <div><b>Kluster 3 och 4</b> har endast 4 matchningar vardera – kräver triangulering.<br><a href="#">Visa kluster</a></div>
+      </div>
+      <div class="alert">
+        <span class="dot dot--ok"></span>
+        <div><b>Sålder-dubblett</b> identifierad i Kluster 2. Kontroll rekommenderas.<br><a href="#">Granska</a></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3 class="panel-title">Testperson</h3>
+      <dl class="kv" style="margin:0">
+        <dt>Namn</dt><dd>Yvonne M. Viberg</dd>
+        <dt>Kit</dt><dd class="mono">MH-3J26N7</dd>
+        <dt>Företag</dt><dd>MyHeritage</dd>
+        <dt>Matchningar</dt><dd class="mono">99</dd>
+        <dt>Körning</dt><dd class="mono">2026-11-26</dd>
+      </dl>
+    </div>
+
+  </aside>
+
+</div>
+
+<script>
+/* ============================================================
+   TODO STATE
+   ============================================================ */
+const STORAGE_KEY = 'sensommarnatt.todos.v1';
+
+const SEED = [
+  { id:1, title:'Namnge Kluster 2 (Hedberg / Wallin)',     priority:'high', category:'dna',         due:'2026-12-10', done:false },
+  { id:2, title:'Verifiera Hedberg mot kyrkböcker',        priority:'high', category:'kallor',      due:'2026-12-15', done:false },
+  { id:3, title:'Beställ bouppteckning efter Yvonne',      priority:'med',  category:'kallor',      due:'2026-12-01', done:false },
+  { id:4, title:'Lägg upp Spår B i trädet',                priority:'med',  category:'trad',        due:'2026-12-05', done:false },
+  { id:5, title:'Triangulera Kluster 3',                   priority:'med',  category:'dna',         due:'2027-01-15', done:false },
+  { id:6, title:'Triangulera Kluster 4',                   priority:'med',  category:'dna',         due:'2027-01-15', done:false },
+  { id:7, title:'Kontrollera Sålder-dubblett',             priority:'low',  category:'dna',         due:'',           done:false },
+  { id:8, title:'Koppla Kluster 2 till personakt',         priority:'med',  category:'personakter', due:'2026-12-20', done:false },
+  { id:9, title:'Kluster 1 markerad som känd gren',        priority:'high', category:'dna',         due:'',           done:true  },
+  { id:10,title:'AutoClusters importerat (MH-3J26N7)',     priority:'high', category:'dna',         due:'',           done:true  }
+];
+
+function loadTodos() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return SEED.slice();
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return SEED.slice();
+    return parsed;
+  } catch(e) { return SEED.slice(); }
+}
+function saveTodos(list) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch(e) {}
+}
+
+let todos = loadTodos();
+let currentFilter = 'all';
+
+/* ============================================================
+   KONSTANTER
+   ============================================================ */
+const priorityLabel = { high:'Hög', med:'Med', low:'Låg' };
+const categoryLabel = { dna:'DNA', kallor:'Källor', trad:'Träd', personakter:'Personakter', ovrigt:'Övrigt' };
+const SVG_CHECK = '<svg viewBox="0 0 10 10" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5l2 2 4-4"/></svg>';
+
+/* ============================================================
+   RENDER
+   ============================================================ */
+function formatDue(d) {
+  if (!d) return '—';
+  const parts = d.split('-');
+  if (parts.length !== 3) return d;
+  return parts[0].slice(2) + '-' + parts[1] + '-' + parts[2];
+}
+
+function isOverdue(d, done) {
+  if (!d || done) return false;
+  const today = new Date().toISOString().slice(0,10);
+  return d < today;
+}
+
+function render() {
+  const list = document.getElementById('todo-list');
+  const empty = document.getElementById('todo-empty');
+
+  // filter
+  let visible = todos.slice();
+  if (currentFilter === 'open') visible = visible.filter(t => !t.done);
+  if (currentFilter === 'done') visible = visible.filter(t => t.done);
+  if (currentFilter === 'high') visible = visible.filter(t => t.priority === 'high' && !t.done);
+
+  // sort: open first, then priority, then due
+  const prioOrder = { high:0, med:1, low:2 };
+  visible.sort((a,b) => {
+    if (a.done !== b.done) return a.done ? 1 : -1;
+    const p = prioOrder[a.priority] - prioOrder[b.priority];
+    if (p !== 0) return p;
+    if (a.due && b.due) return a.due.localeCompare(b.due);
+    if (a.due) return -1;
+    if (b.due) return 1;
+    return 0;
+  });
+
+  list.innerHTML = '';
+  if (visible.length === 0) {
+    empty.style.display = 'block';
+  } else {
+    empty.style.display = 'none';
+    visible.forEach(t => {
+      const li = document.createElement('li');
+      li.className = 'todo-item' + (t.done ? ' is-done' : '');
+      const overdue = isOverdue(t.due, t.done);
+      li.innerHTML =
+        '<button class="todo-check" type="button" aria-label="Markera ' + (t.done?'öppen':'klar') + '" data-action="toggle" data-id="' + t.id + '">' + SVG_CHECK + '</button>' +
+        '<div class="todo-title">' + escapeHtml(t.title) + '</div>' +
+        '<div class="todo-priority p-' + t.priority + '">' + priorityLabel[t.priority] + '</div>' +
+        '<div class="todo-cat">' + categoryLabel[t.category] + '</div>' +
+        '<div class="todo-due' + (overdue ? ' is-overdue' : '') + '">' + formatDue(t.due) + '</div>' +
+        '<button class="todo-delete" type="button" data-action="delete" data-id="' + t.id + '" aria-label="Ta bort">×</button>';
+      list.appendChild(li);
+    });
+  }
+
+  // counts
+  const all = todos.length;
+  const done = todos.filter(t => t.done).length;
+  const open = all - done;
+  const high = todos.filter(t => t.priority === 'high' && !t.done).length;
+  document.getElementById('f-all').textContent = all;
+  document.getElementById('f-open').textContent = open;
+  document.getElementById('f-done').textContent = done;
+  document.getElementById('f-high').textContent = high;
+
+  // stats
+  document.getElementById('stat-open').textContent = open;
+  document.getElementById('stat-sub-open').textContent = high + ' hög prio';
+
+  // progress
+  const pct = all === 0 ? 0 : Math.round((done / all) * 100);
+  document.getElementById('progress-todo').textContent = done + ' / ' + all;
+  document.getElementById('progress-bar').style.width = pct + '%';
+
+  saveTodos(todos);
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/* ============================================================
+   EVENTS
+   ============================================================ */
+document.getElementById('todo-add-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const titleEl = document.getElementById('todo-input');
+  const title = titleEl.value.trim();
+  if (!title) return;
+  const priority = document.getElementById('todo-priority').value;
+  const category = document.getElementById('todo-category').value;
+  const due = document.getElementById('todo-due').value;
+  const id = Date.now();
+  todos.push({ id, title, priority, category, due, done:false });
+  titleEl.value = '';
+  document.getElementById('todo-due').value = '';
+  titleEl.focus();
+  render();
+});
+
+document.getElementById('todo-list').addEventListener('click', e => {
+  const btn = e.target.closest('[data-action]');
+  if (!btn) return;
+  const id = Number(btn.dataset.id);
+  const action = btn.dataset.action;
+  const idx = todos.findIndex(t => t.id === id);
+  if (idx < 0) return;
+  if (action === 'toggle') {
+    todos[idx].done = !todos[idx].done;
+  } else if (action === 'delete') {
+    todos.splice(idx, 1);
+  }
+  render();
+});
+
+document.querySelectorAll('[data-filter]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    currentFilter = btn.dataset.filter;
+    document.querySelectorAll('[data-filter]').forEach(b => b.classList.toggle('is-active', b === btn));
+    render();
+  });
+});
+
+/* ============================================================
+   INIT
+   ============================================================ */
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,744 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sensommarnatt · Släkträd · Yvonne Margareta Viberg</title>
+<style>
+  :root{
+    --bg:#ffffff; --bg-soft:#fafafa;
+    --line:#e3e3e3; --line-strong:#c8c8c8;
+    --ink:#111111; --ink-2:#555555; --ink-3:#8c8c8c;
+    --accent:#0d5c66; --warn:#8a5a00;
+    --note:#faf5d5; --note-line:#e6dcb0;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%}
+  body{background:var(--bg);color:var(--ink);font:14px/1.55 var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden}
+  a{color:var(--accent)}
+  .mono{font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+
+  /* TOPPBAR */
+  .topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:28px;height:56px;padding:0 24px;background:var(--bg);border-bottom:1px solid var(--line)}
+  .brand{font-size:11px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;white-space:nowrap}
+  .brand span{color:var(--ink-3);font-weight:400;letter-spacing:.14em;margin-left:10px}
+  .nav{display:flex;gap:22px;margin-left:8px}
+  .nav a{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);text-decoration:none;padding:18px 0;border-bottom:2px solid transparent}
+  .nav a:hover{color:var(--ink)}
+  .nav a.is-active{color:var(--ink);border-bottom-color:var(--ink)}
+  .topbar-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border:1px solid var(--line-strong);background:var(--bg);border-radius:2px;cursor:pointer;font:500 13px var(--sans);color:var(--ink);text-decoration:none;white-space:nowrap}
+  .btn:hover{background:var(--bg-soft)}
+  .btn-primary{background:var(--ink);border-color:var(--ink);color:#fff}
+  .btn-primary:hover{background:#000}
+  .btn-ghost{border:0;background:none;cursor:pointer;padding:4px 6px;font-size:12px;color:var(--ink-3);border-radius:2px}
+  .btn-ghost:hover{background:var(--bg-soft);color:var(--ink)}
+
+  /* SUBBAR */
+  .subbar{border-bottom:1px solid var(--line);background:var(--bg-soft);padding:10px 24px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;height:42px}
+  .crumb{font-size:12px;color:var(--ink-3);letter-spacing:.02em}
+  .crumb b{color:var(--ink);font-weight:500}
+  .crumb .sep{margin:0 8px;color:var(--line-strong)}
+  .pill{display:inline-flex;align-items:center;gap:7px;height:22px;padding:0 9px;border:1px solid var(--line-strong);border-radius:2px;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2);background:var(--bg)}
+  .pill::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ink-3)}
+  .pill--dna::before{background:var(--accent)}
+  .subbar .spacer{margin-left:auto}
+
+  /* TREE LAYOUT */
+  .tree-layout{
+    display:grid;
+    grid-template-columns:64px minmax(0,1fr) 300px;
+    height:calc(100vh - 98px);
+  }
+  @media (max-width:1100px){
+    .tree-layout{grid-template-columns:64px minmax(0,1fr)}
+    .info-panel{display:none}
+  }
+
+  /* VERKTYGSRAIL */
+  .tool-rail{
+    border-right:1px solid var(--line);background:var(--bg);
+    display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:2px;
+  }
+  .tool{
+    width:44px;height:44px;border:0;background:none;cursor:pointer;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    color:var(--ink-3);border-radius:2px;
+  }
+  .tool:hover{background:var(--bg-soft);color:var(--ink)}
+  .tool.is-active{background:var(--ink);color:#fff}
+  .tool svg{width:16px;height:16px}
+  .tool-label{font-size:9px;letter-spacing:.06em;text-transform:uppercase;margin-top:1px;font-weight:500}
+  .tool-sep{width:32px;height:1px;background:var(--line);margin:6px 0}
+
+  /* SCENARIO + CANVAS */
+  .canvas-col{display:flex;flex-direction:column;min-width:0;overflow:hidden}
+  .scenario-bar{
+    display:flex;align-items:center;gap:0;
+    border-bottom:1px solid var(--line);background:var(--bg-soft);
+    padding:0 16px;height:44px;overflow-x:auto;
+  }
+  .scenario-tab{
+    background:none;border:0;border-bottom:2px solid transparent;
+    padding:12px 16px;cursor:pointer;font:500 12px var(--sans);
+    letter-spacing:.06em;color:var(--ink-3);white-space:nowrap;
+    display:inline-flex;align-items:center;gap:8px;
+  }
+  .scenario-tab:hover{color:var(--ink)}
+  .scenario-tab.is-active{color:var(--ink);border-bottom-color:var(--ink)}
+  .scenario-tab .scenario-dot{width:6px;height:6px;border-radius:50%;background:var(--ink-3)}
+  .scenario-tab.is-active .scenario-dot{background:var(--accent)}
+  .scenario-tab .scenario-count{font-family:var(--mono);font-size:10.5px;color:var(--ink-3)}
+  .scenario-add{
+    background:none;border:1px dashed var(--line-strong);
+    padding:6px 12px;cursor:pointer;font:500 12px var(--sans);
+    color:var(--ink-3);border-radius:2px;margin-left:8px;
+  }
+  .scenario-add:hover{color:var(--ink);border-color:var(--ink)}
+
+  .canvas-wrap{
+    flex:1;overflow:auto;position:relative;
+    background:
+      linear-gradient(to right, #f0f0f0 1px, transparent 1px) 0 0 / 40px 40px,
+      linear-gradient(to bottom, #f0f0f0 1px, transparent 1px) 0 0 / 40px 40px,
+      #fdfdfd;
+  }
+  .canvas{
+    position:relative;min-width:1500px;min-height:1000px;
+  }
+  #svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+  #svg .link{stroke:#111;stroke-width:1;fill:none}
+  #svg .link--dashed{stroke:#8c8c8c;stroke-width:1.5;stroke-dasharray:4 4}
+  #svg .link.is-preview{stroke:var(--accent);stroke-dasharray:3 3}
+  #svg .link-dot{fill:#fff;stroke:#111;stroke-width:1}
+  #svg .link-dot--dashed{fill:#fff;stroke:#8c8c8c;stroke-width:1.5;stroke-dasharray:2 2}
+
+  #nodes{position:absolute;inset:0}
+
+  /* NODER */
+  .node{
+    position:absolute;
+    width:180px;
+    background:var(--bg);
+    border:1px solid var(--line-strong);
+    border-radius:2px;
+    padding:10px 12px;
+    cursor:grab;
+    user-select:none;
+    font-size:13px;
+    line-height:1.35;
+  }
+  .node:active{cursor:grabbing}
+  .node.is-selected{outline:2px solid var(--ink);outline-offset:2px}
+  .node.is-link-source{outline:2px solid var(--accent);outline-offset:2px}
+  .node.is-target-hint{outline:2px dashed var(--accent);outline-offset:2px}
+
+  .node--person{background:#fff;border-color:#111}
+  .node--hypothesis{background:#fdfdfd;border-style:dashed;border-color:var(--line-strong)}
+  .node--note{
+    background:var(--note);border-color:var(--note-line);
+    width:220px;padding:12px 14px 14px;
+    font-size:12.5px;line-height:1.5;
+  }
+  .node--note::before{
+    content:"";position:absolute;top:0;right:0;
+    border-width:0 14px 14px 0;border-style:solid;
+    border-color:transparent var(--note-line) transparent transparent;
+  }
+  .node--label{
+    background:transparent;border:0;padding:0;cursor:grab;
+    font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--ink-3);font-weight:600;width:auto;
+  }
+
+  .node-tag{
+    display:inline-block;
+    font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--ink-3);font-weight:600;
+    margin-bottom:5px;
+    padding:1px 5px;
+    border:1px solid var(--line-strong);
+    border-radius:1px;
+  }
+  .node--person .node-tag{color:#fff;background:#111;border-color:#111}
+  .node--hypothesis .node-tag{color:var(--warn);border-color:var(--warn);background:var(--bg)}
+  .node--note .node-tag{display:none}
+
+  .node-name{font-weight:500;margin-bottom:4px;font-size:13.5px}
+  .node--hypothesis .node-name{font-style:italic}
+  .node-meta{display:flex;flex-wrap:wrap;gap:6px;font-size:11.5px;color:var(--ink-3)}
+  .node-meta .mono{color:var(--ink-2);font-size:11px}
+  .node-note-text{font-size:12.5px;line-height:1.5;color:var(--ink);font-weight:400}
+  .node--note .node-note-text::before{content:"”";font-size:24px;line-height:0;vertical-align:-6px;color:var(--ink-3);margin-right:2px}
+
+  .node--person.is-known{border-color:#111;background:#fff}
+  .node--person.is-known .node-tag{background:var(--accent);border-color:var(--accent)}
+
+  /* INFO PANEL */
+  .info-panel{
+    border-left:1px solid var(--line);background:var(--bg);
+    padding:16px;overflow-y:auto;
+    display:flex;flex-direction:column;gap:14px;
+  }
+  .panel{border:1px solid var(--line);border-radius:2px;padding:14px}
+  .panel-title{font-size:10.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);margin:0 0 12px 0}
+
+  .legend-item{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:12.5px;border-top:1px solid var(--line)}
+  .legend-item:first-of-type{border-top:0;padding-top:0}
+  .legend-swatch{
+    flex:0 0 auto;width:22px;height:14px;border-radius:1px;
+  }
+  .swatch-person{background:#fff;border:1px solid #111}
+  .swatch-hyp{background:#fdfdfd;border:1px dashed var(--line-strong)}
+  .swatch-note{background:var(--note);border:1px solid var(--note-line)}
+  .swatch-line-solid{background:none;border:0;position:relative;height:14px;width:22px}
+  .swatch-line-solid::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:#111}
+  .swatch-line-dash{background:none;border:0;position:relative;height:14px;width:22px}
+  .swatch-line-dash::before{content:"";position:absolute;left:0;right:0;top:50%;height:0;border-top:1.5px dashed #8c8c8c}
+
+  .kv{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:12.5px}
+  .kv:first-of-type{border-top:0;padding-top:0}
+  .kv dt{color:var(--ink-3);margin:0}
+  .kv dd{margin:0;text-align:right}
+
+  .scenario-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+  .scenario-list li{
+    display:flex;align-items:center;gap:8px;
+    padding:8px 10px;border:1px solid var(--line);border-radius:2px;
+    font-size:12.5px;cursor:pointer;
+  }
+  .scenario-list li:hover{background:var(--bg-soft)}
+  .scenario-list li.is-active{border-color:var(--ink);background:var(--bg-soft)}
+  .scenario-list li .scenario-name{flex:1;font-weight:500}
+  .scenario-list li .scenario-stat{font-family:var(--mono);font-size:10.5px;color:var(--ink-3)}
+
+  .alert{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:12px;line-height:1.5}
+  .alert:first-of-type{border-top:0;padding-top:0}
+  .alert .dot{flex:0 0 auto;width:6px;height:6px;border-radius:50%;margin-top:6px;background:var(--warn)}
+  .alert .dot--ok{background:var(--accent)}
+  .alert a{font-size:11.5px;text-decoration:none;border-bottom:1px dotted currentColor;white-space:nowrap}
+
+  .hint-box{font-size:11.5px;color:var(--ink-3);line-height:1.6}
+  .hint-box code{font-family:var(--mono);font-size:10.5px;background:var(--bg-soft);padding:1px 4px;border-radius:2px;border:1px solid var(--line)}
+  kbd{font-family:var(--mono);font-size:10.5px;border:1px solid var(--line-strong);padding:1px 5px;border-radius:2px;background:var(--bg-soft);color:var(--ink-2)}
+
+  /* MODE INDICATOR */
+  .mode-bar{
+    position:absolute;left:50%;top:12px;transform:translateX(-50%);
+    background:var(--ink);color:#fff;padding:6px 14px;border-radius:2px;
+    font-size:11.5px;letter-spacing:.06em;z-index:15;pointer-events:none;
+    opacity:0;transition:opacity .15s;
+  }
+  .mode-bar.is-visible{opacity:1}
+</style>
+</head>
+<body>
+
+<!-- TOPPBAR -->
+<header class="topbar">
+  <div class="brand">Sensommarnatt<span>Släktforskning</span></div>
+  <nav class="nav">
+    <a href="#">Översikt</a>
+    <a href="#">Personakter</a>
+    <a href="#">Källor</a>
+    <a href="#">DNA-kluster</a>
+    <a href="#" class="is-active">Träd</a>
+  </nav>
+  <div class="topbar-actions">
+    <button class="btn" type="button" id="btn-export">Exportera</button>
+    <button class="btn btn-primary" type="button" id="btn-save">Spara spår</button>
+  </div>
+</header>
+
+<!-- SUBBAR -->
+<div class="subbar">
+  <div class="crumb">
+    Träd<span class="sep">/</span>Yvonne Margareta Viberg<span class="sep">/</span><b id="crumb-scenario">Spår A · Grundläge</b>
+  </div>
+  <span class="pill pill--dna">Kit MH-3J26N7</span>
+  <span class="pill">Utkast</span>
+  <span class="spacer"></span>
+  <span class="mono" style="color:var(--ink-3)"><span id="node-count">0</span> noder · <span id="link-count">0</span> kopplingar</span>
+</div>
+
+<!-- TREE LAYOUT -->
+<div class="tree-layout">
+
+  <!-- VERKTYGSRAIL -->
+  <aside class="tool-rail">
+    <button class="tool is-active" data-tool="select" title="Välj och flytta (V)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 2l9 6-4 1-2 4-3-11z"/></svg>
+      <span class="tool-label">Välj</span>
+    </button>
+    <button class="tool" data-tool="person" title="Placera person (P)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="5" r="2.5"/><path d="M3 14c0-2.8 2.2-5 5-5s5 2.2 5 5"/></svg>
+      <span class="tool-label">Person</span>
+    </button>
+    <button class="tool" data-tool="hypothesis" title="Placera hypotes (H)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M5 5a3 3 0 015.7 1.3c0 1.3-1 2-1.7 2.7-.5.5-.8 1-.8 1.5"/><circle cx="8" cy="13" r=".9" fill="currentColor" stroke="none"/></svg>
+      <span class="tool-label">Hypotes</span>
+    </button>
+    <button class="tool" data-tool="note" title="Placera post-it (N)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3h10v7l-3 3H3z"/><path d="M10 13v-3h3"/></svg>
+      <span class="tool-label">Post-it</span>
+    </button>
+    <div class="tool-sep"></div>
+    <button class="tool" data-tool="link" title="Koppla två noder (L)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M6 10l4-4"/><path d="M9 4l1-1a2.8 2.8 0 014 4l-1 1"/><path d="M7 12l-1 1a2.8 2.8 0 01-4-4l1-1"/></svg>
+      <span class="tool-label">Koppla</span>
+    </button>
+    <button class="tool" data-tool="delete" title="Radera (X)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      <span class="tool-label">Radera</span>
+    </button>
+  </aside>
+
+  <!-- CANVAS -->
+  <div class="canvas-col">
+    <div class="scenario-bar" id="scenario-bar">
+      <!-- scenario-tabs renderas av JS -->
+      <button class="scenario-add" id="scenario-add">+ Nytt spår</button>
+    </div>
+
+    <div class="canvas-wrap" id="canvas-wrap">
+      <div class="canvas" id="canvas">
+        <svg id="svg"></svg>
+        <div id="nodes"></div>
+      </div>
+      <div class="mode-bar" id="mode-bar"></div>
+    </div>
+  </div>
+
+  <!-- INFO PANEL -->
+  <aside class="info-panel">
+    <div class="panel">
+      <h3 class="panel-title">Aktivt spår</h3>
+      <dl class="kv" style="margin:0">
+        <dt>Namn</dt><dd id="side-scenario-name">Spår A · Grundläge</dd>
+        <dt>Status</dt><dd>Utkast</dd>
+        <dt>Noder</dt><dd class="mono" id="side-node-count">0</dd>
+        <dt>Kopplingar</dt><dd class="mono" id="side-link-count">0</dd>
+        <dt>Post-its</dt><dd class="mono" id="side-note-count">0</dd>
+      </dl>
+    </div>
+
+    <div class="panel">
+      <h3 class="panel-title">Alla spår</h3>
+      <ul class="scenario-list" id="scenario-list"></ul>
+    </div>
+
+    <div class="panel">
+      <h3 class="panel-title">Teckenförklaring</h3>
+      <div class="legend-item"><span class="legend-swatch swatch-person"></span><span>Person (verifierad)</span></div>
+      <div class="legend-item"><span class="legend-swatch swatch-hyp"></span><span>Hypotes (ej verifierad)</span></div>
+      <div class="legend-item"><span class="legend-swatch swatch-note"></span><span>Post-it / anteckning</span></div>
+      <div class="legend-item"><span class="legend-swatch swatch-line-solid"></span><span>Verifierad koppling</span></div>
+      <div class="legend-item"><span class="legend-swatch swatch-line-dash"></span><span>Hypotetisk koppling</span></div>
+    </div>
+
+    <div class="panel">
+      <h3 class="panel-title">Signaler</h3>
+      <div class="alert"><span class="dot"></span><div><b>Två spår är okopplade.</b> Spår 2 (Hedberg) saknar koppling till Spår 1. Det är avsiktligt – spara en hypotes när du testar en möjlig länk.</div></div>
+      <div class="alert"><span class="dot dot--ok"></span><div>Kluster 1 är känd gren och behöver inte placeras – den finns i Spår A som referens.</div></div>
+    </div>
+
+    <div class="panel">
+      <h3 class="panel-title">Så funkar det</h3>
+      <div class="hint-box">
+        <p style="margin:0 0 8px 0">Välj ett verktyg i listen till vänster och klicka på duken.</p>
+        <p style="margin:0 0 8px 0"><kbd>V</kbd> välj · <kbd>P</kbd> person · <kbd>H</kbd> hypotes · <kbd>N</kbd> post-it · <kbd>L</kbd> koppla · <kbd>X</kbd> radera</p>
+        <p style="margin:0 0 8px 0">I kopplingsläge: klicka först på <em>källa</em>, sedan på <em>mål</em>. Klicka på samma nod två gånger för att avbryta.</p>
+        <p style="margin:0">Spara flera spår som egna flikar. Varje spår är en egen hypotes om hur personerna hänger ihop.</p>
+      </div>
+    </div>
+  </aside>
+
+</div>
+
+<script>
+/* ============================================================
+   DATA
+   ============================================================ */
+const scenarios = {
+  a: {
+    name: 'Spår A · Grundläge',
+    nodes: [
+      { id:'lbl-1', type:'label', x:150, y:30, text:'SPÅR 1 · TESTPERSON' },
+      { id:'lbl-2', type:'label', x:850, y:30, text:'SPÅR 2 · HEDBERG (EJ KOPPLAD)' },
+
+      { id:'p-yvonne', type:'person', x:280, y:90,  name:'Yvonne Margareta Viberg', years:'f. 1942', meta:'Testperson · MH-3J26N7', known:true },
+      { id:'h-far',    type:'hypothesis', x:150, y:240, name:'Far — okänd', years:'f. ~1910?', meta:'Saknar källa' },
+      { id:'h-mor',    type:'hypothesis', x:400, y:240, name:'Mor — okänd', years:'f. ~1915?', meta:'Saknar källa' },
+
+      { id:'h-hedberg',type:'hypothesis', x:900, y:90,  name:'Hedberg-gren (Kluster 2)', years:'', meta:'35 matchningar' },
+      { id:'h-bo',     type:'hypothesis', x:820, y:240, name:'Bo Hedberg', years:'f. ~1960', meta:'318,2 cM' },
+      { id:'h-karl',   type:'hypothesis', x:1020,y:240, name:'Karl Nils Thomas Hedberg', years:'f. ~1962', meta:'267,5 cM' },
+
+      { id:'n-1', type:'note', x:1150, y:60,  text:'Hedberg × 3 i Kluster 2 (244–318 cM). Stark signal men ej kopplad till Spår 1.' },
+      { id:'n-2', type:'note', x:150,  y:400, text:'Far och mor okända. Kontrollera bouppteckning efter Yvonne.' },
+      { id:'n-3', type:'note', x:600,  y:400, text:'Kräver triangulering innan koppling dras.' }
+    ],
+    links: [
+      { from:'p-yvonne', to:'h-far', type:'dashed' },
+      { from:'p-yvonne', to:'h-mor', type:'dashed' },
+      { from:'h-hedberg', to:'h-bo', type:'dashed' },
+      { from:'h-hedberg', to:'h-karl', type:'dashed' }
+    ]
+  },
+  b: {
+    name: 'Spår B · Hedberg-hypotes',
+    nodes: [
+      { id:'lbl-1', type:'label', x:150, y:30, text:'SPÅR 1 · TESTPERSON' },
+      { id:'lbl-2', type:'label', x:850, y:30, text:'SPÅR 2 · HEDBERG' },
+      { id:'lbl-3', type:'label', x:600, y:20, text:'▲ HYPOTETISK LÄNK' },
+
+      { id:'p-yvonne', type:'person', x:280, y:90,  name:'Yvonne Margareta Viberg', years:'f. 1942', meta:'Testperson · MH-3J26N7', known:true },
+      { id:'h-far',    type:'hypothesis', x:150, y:240, name:'Far — okänd', years:'f. ~1910?', meta:'Saknar källa' },
+      { id:'h-mor',    type:'hypothesis', x:400, y:240, name:'Mor — okänd', years:'f. ~1915?', meta:'Saknar källa' },
+
+      { id:'h-hedberg',type:'hypothesis', x:900, y:90,  name:'Hedberg-gren (Kluster 2)', years:'', meta:'35 matchningar' },
+      { id:'h-bo',     type:'hypothesis', x:820, y:240, name:'Bo Hedberg', years:'f. ~1960', meta:'318,2 cM' },
+      { id:'h-karl',   type:'hypothesis', x:1020,y:240, name:'Karl Nils Thomas Hedberg', years:'f. ~1962', meta:'267,5 cM' },
+
+      { id:'h-mell',   type:'hypothesis', x:600, y:180, name:'Möjlig länk?', years:'', meta:'Kräver triangulering' },
+
+      { id:'n-1', type:'note', x:1150, y:60,  text:'Hedberg × 3 i Kluster 2 (244–318 cM). Stark signal.' },
+      { id:'n-4', type:'note', x:600, y:320, text:'Samma segment på kromosom 7? Kolla hos MyHeritage innan koppling dras.' }
+    ],
+    links: [
+      { from:'p-yvonne', to:'h-far', type:'dashed' },
+      { from:'p-yvonne', to:'h-mor', type:'dashed' },
+      { from:'h-hedberg', to:'h-bo', type:'dashed' },
+      { from:'h-hedberg', to:'h-karl', type:'dashed' },
+      { from:'h-mell', to:'p-yvonne', type:'dashed' },
+      { from:'h-mell', to:'h-hedberg', type:'dashed' }
+    ]
+  }
+};
+
+/* ============================================================
+   STATE
+   ============================================================ */
+let currentScenario = 'a';
+let currentTool = 'select';
+let linkSource = null;
+let dragState = null;
+
+/* ============================================================
+   HELPERS
+   ============================================================ */
+const $ = sel => document.querySelector(sel);
+const canvas = $('#canvas');
+const nodesLayer = $('#nodes');
+const svg = $('#svg');
+
+const toolHints = {
+  select: 'Välj · dra noder för att flytta',
+  person: 'Klicka på duken för att placera person',
+  hypothesis: 'Klicka på duken för att placera hypotes',
+  note: 'Klicka på duken för att placera post-it',
+  link: 'Koppla · klicka först på källan, sedan målet',
+  delete: 'Radera · klicka på en nod för att ta bort'
+};
+
+/* ============================================================
+   RENDER
+   ============================================================ */
+function render() {
+  const sc = scenarios[currentScenario];
+  nodesLayer.innerHTML = '';
+  sc.nodes.forEach(n => {
+    const el = document.createElement('div');
+    el.className = 'node node--' + n.type;
+    el.dataset.id = n.id;
+    el.style.left = n.x + 'px';
+    el.style.top = n.y + 'px';
+
+    if (n.type === 'person') {
+      if (n.known) el.classList.add('is-known');
+      el.innerHTML =
+        '<div class="node-tag">' + (n.known ? 'Verifierad' : 'Person') + '</div>' +
+        '<div class="node-name">' + n.name + '</div>' +
+        '<div class="node-meta">' +
+          (n.years ? '<span class="mono">' + n.years + '</span>' : '') +
+          (n.meta ? '<span>' + n.meta + '</span>' : '') +
+        '</div>';
+    } else if (n.type === 'hypothesis') {
+      el.innerHTML =
+        '<div class="node-tag">Hypotes</div>' +
+        '<div class="node-name">' + n.name + '</div>' +
+        '<div class="node-meta">' +
+          (n.years ? '<span class="mono">' + n.years + '</span>' : '') +
+          (n.meta ? '<span>' + n.meta + '</span>' : '') +
+        '</div>';
+    } else if (n.type === 'note') {
+      el.innerHTML = '<div class="node-note-text">' + n.text + '</div>';
+    } else if (n.type === 'label') {
+      el.innerHTML = n.text;
+    }
+
+    el.addEventListener('mousedown', onNodeMouseDown);
+    nodesLayer.appendChild(el);
+  });
+
+  requestAnimationFrame(updateLinks);
+  updateScenarioBar();
+  updateSidePanel();
+  updateModeBar();
+}
+
+function updateLinks() {
+  const sc = scenarios[currentScenario];
+  svg.innerHTML = '';
+  sc.links.forEach(l => {
+    const fromEl = nodesLayer.querySelector('[data-id="' + l.from + '"]');
+    const toEl = nodesLayer.querySelector('[data-id="' + l.to + '"]');
+    if (!fromEl || !toEl) return;
+    const fr = { x: fromEl.offsetLeft, y: fromEl.offsetTop, w: fromEl.offsetWidth, h: fromEl.offsetHeight };
+    const tr = { x: toEl.offsetLeft, y: toEl.offsetTop, w: toEl.offsetWidth, h: toEl.offsetHeight };
+    const x1 = fr.x + fr.w / 2, y1 = fr.y + fr.h / 2;
+    const x2 = tr.x + tr.w / 2, y2 = tr.y + tr.h / 2;
+
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', x1); line.setAttribute('y1', y1);
+    line.setAttribute('x2', x2); line.setAttribute('y2', y2);
+    line.setAttribute('class', 'link ' + (l.type === 'dashed' ? 'link--dashed' : ''));
+    svg.appendChild(line);
+
+    // endpoints dots
+    [ [x1,y1], [x2,y2] ].forEach(p => {
+      const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]); c.setAttribute('r', 3);
+      c.setAttribute('class', 'link-dot ' + (l.type === 'dashed' ? 'link-dot--dashed' : ''));
+      svg.appendChild(c);
+    });
+  });
+}
+
+function updateScenarioBar() {
+  const bar = $('#scenario-bar');
+  // remove existing tabs
+  bar.querySelectorAll('.scenario-tab').forEach(t => t.remove());
+  const addBtn = $('#scenario-add');
+  Object.entries(scenarios).forEach(([key, sc]) => {
+    const tab = document.createElement('button');
+    tab.className = 'scenario-tab' + (key === currentScenario ? ' is-active' : '');
+    tab.innerHTML =
+      '<span class="scenario-dot"></span>' +
+      sc.name +
+      ' <span class="scenario-count">' + sc.nodes.length + '</span>';
+    tab.addEventListener('click', () => {
+      currentScenario = key;
+      linkSource = null;
+      render();
+    });
+    bar.insertBefore(tab, addBtn);
+  });
+}
+
+function updateSidePanel() {
+  const sc = scenarios[currentScenario];
+  const persons = sc.nodes.filter(n => n.type === 'person').length;
+  const hyps = sc.nodes.filter(n => n.type === 'hypothesis').length;
+  const notes = sc.nodes.filter(n => n.type === 'note').length;
+  $('#side-scenario-name').textContent = sc.name;
+  $('#side-node-count').textContent = sc.nodes.length;
+  $('#side-link-count').textContent = sc.links.length;
+  $('#side-note-count').textContent = notes;
+  $('#node-count').textContent = sc.nodes.length;
+  $('#link-count').textContent = sc.links.length;
+  $('#crumb-scenario').textContent = sc.name;
+
+  const list = $('#scenario-list');
+  list.innerHTML = '';
+  Object.entries(scenarios).forEach(([key, s]) => {
+    const li = document.createElement('li');
+    li.className = key === currentScenario ? 'is-active' : '';
+    li.innerHTML =
+      '<span class="scenario-name">' + s.name + '</span>' +
+      '<span class="scenario-stat">' + s.nodes.length + ' / ' + s.links.length + '</span>';
+    li.addEventListener('click', () => { currentScenario = key; linkSource = null; render(); });
+    list.appendChild(li);
+  });
+}
+
+function updateModeBar() {
+  const bar = $('#mode-bar');
+  if (currentTool === 'select') {
+    bar.classList.remove('is-visible');
+    return;
+  }
+  let text = toolHints[currentTool];
+  if (currentTool === 'link' && linkSource) {
+    text = 'Koppla · källa vald. Klicka på målmoden.';
+  }
+  bar.textContent = text;
+  bar.classList.add('is-visible');
+}
+
+/* ============================================================
+   VERKTYG
+   ============================================================ */
+document.querySelectorAll('.tool').forEach(btn => {
+  btn.addEventListener('click', () => setTool(btn.dataset.tool));
+});
+
+function setTool(tool) {
+  currentTool = tool;
+  linkSource = null;
+  document.querySelectorAll('.tool').forEach(b => b.classList.toggle('is-active', b.dataset.tool === tool));
+  document.querySelectorAll('.node').forEach(n => n.classList.remove('is-link-source', 'is-target-hint'));
+  updateModeBar();
+}
+
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea')) return;
+  const map = { v:'select', p:'person', h:'hypothesis', n:'note', l:'link', x:'delete' };
+  if (map[e.key.toLowerCase()]) setTool(map[e.key.toLowerCase()]);
+  if (e.key === 'Escape') { linkSource = null; setTool('select'); }
+});
+
+/* ============================================================
+   PLACERA NY NOD
+   ============================================================ */
+canvas.addEventListener('click', e => {
+  if (e.target.closest('.node')) return; // klick på nod hanteras separat
+
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+
+  if (currentTool === 'person') {
+    addNode({ type:'person', x, y, name:'Ny person', years:'', meta:'', known:false });
+  } else if (currentTool === 'hypothesis') {
+    addNode({ type:'hypothesis', x, y, name:'Ny hypotes', years:'', meta:'Ej verifierad' });
+  } else if (currentTool === 'note') {
+    addNode({ type:'note', x, y, text:'Skriv din anteckning här…' });
+  }
+});
+
+function addNode(props) {
+  const sc = scenarios[currentScenario];
+  const id = 'n-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+  const node = Object.assign({ id }, props);
+  sc.nodes.push(node);
+  render();
+  // focus editable fields
+  requestAnimationFrame(() => {
+    const el = nodesLayer.querySelector('[data-id="' + id + '"]');
+    if (el) el.scrollIntoView({ block:'nearest', inline:'nearest' });
+  });
+}
+
+/* ============================================================
+   KLICK PÅ NOD (mode-beroende)
+   ============================================================ */
+function onNodeMouseDown(e) {
+  const el = e.currentTarget;
+  const id = el.dataset.id;
+  const sc = scenarios[currentScenario];
+  const node = sc.nodes.find(n => n.id === id);
+  if (!node) return;
+
+  if (currentTool === 'delete') {
+    e.preventDefault();
+    e.stopPropagation();
+    sc.nodes = sc.nodes.filter(n => n.id !== id);
+    sc.links = sc.links.filter(l => l.from !== id && l.to !== id);
+    render();
+    return;
+  }
+
+  if (currentTool === 'link') {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!linkSource) {
+      linkSource = id;
+      el.classList.add('is-link-source');
+      updateModeBar();
+    } else if (linkSource === id) {
+      // avbryt
+      linkSource = null;
+      el.classList.remove('is-link-source');
+      updateModeBar();
+    } else {
+      // skapa länk
+      if (!sc.links.some(l => (l.from === linkSource && l.to === id) || (l.from === id && l.to === linkSource))) {
+        sc.links.push({ from: linkSource, to: id, type: 'dashed' });
+      }
+      linkSource = null;
+      render();
+    }
+    return;
+  }
+
+  // select/person/etc → dra
+  startDrag(e, el, node);
+}
+
+function startDrag(e, el, node) {
+  e.preventDefault();
+  const startX = e.clientX;
+  const startY = e.clientY;
+  const origX = node.x;
+  const origY = node.y;
+  let moved = false;
+
+  function onMove(ev) {
+    const dx = ev.clientX - startX;
+    const dy = ev.clientY - startY;
+    if (Math.abs(dx) > 2 || Math.abs(dy) > 2) moved = true;
+    node.x = origX + dx;
+    node.y = origY + dy;
+    el.style.left = node.x + 'px';
+    el.style.top = node.y + 'px';
+    updateLinks();
+  }
+  function onUp() {
+    document.removeEventListener('mousemove', onMove);
+    document.removeEventListener('mouseup', onUp);
+    if (moved) {
+      el.classList.add('is-selected');
+      setTimeout(() => el.classList.remove('is-selected'), 150);
+    }
+  }
+  document.addEventListener('mousemove', onMove);
+  document.addEventListener('mouseup', onUp);
+}
+
+/* ============================================================
+   NYTT SPÅR
+   ============================================================ */
+$('#scenario-add').addEventListener('click', () => {
+  const key = 's' + Date.now();
+  const base = scenarios[currentScenario];
+  // duplicera nuvarande spår som startpunkt
+  scenarios[key] = {
+    name: 'Spår ' + String.fromCharCode(65 + Object.keys(scenarios).length) + ' · Kopia',
+    nodes: JSON.parse(JSON.stringify(base.nodes)),
+    links: JSON.parse(JSON.stringify(base.links))
+  };
+  currentScenario = key;
+  render();
+});
+
+/* ============================================================
+   SPARA (demo)
+   ============================================================ */
+$('#btn-save').addEventListener('click', () => {
+  const btn = $('#btn-save');
+  const old = btn.textContent;
+  btn.textContent = 'Sparat ✓';
+  setTimeout(() => { btn.textContent = old; }, 1400);
+});
+
+/* ============================================================
+   INIT
+   ============================================================ */
+render();
+</script>
+</body>
+</html>
