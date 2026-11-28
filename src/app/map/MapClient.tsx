@@ -1,21 +1,82 @@
-"use client";
+﻿"use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type * as LType from "leaflet";
 import { Topbar } from "@/components/Topbar";
-import type { MapStoryRow, PlaceInfo } from "@/lib/types";
+import type { AktRecord, MapStoryRow, PlaceInfo, Scenario } from "@/lib/types";
 
-interface HistoryEntry {
+interface ChainNode {
+  id: string;
+  pKey: string;
+  pName: string;
+  treeName: string;
   year: number;
-  text: string;
-  place: string;
-  kind: string;
+  endYear: number;
+  kind: "händelse" | "flytt";
+  label: string;
+  placeKey: string;
+  placeName: string;
+  lat: number;
+  lon: number;
 }
 
-function toSVG(p: PlaceInfo) {
-  return {
-    x: ((p.lon - 10) / 15) * 300,
-    y: ((70 - p.lat) / 15) * 700,
-  };
+interface MapToast {
+  id: number;
+  title: string;
+  detail: string;
+}
+
+function parseYr(s?: string): number | null {
+  if (!s) return null;
+  const m = s.match(/\b(1[5-9]\d\d|20\d\d)\b/);
+  return m ? Number(m[1]) : null;
+}
+
+function parsePt(s?: string): { lat: number; lon: number } | null {
+  if (!s) return null;
+  const p = s.split(/[,;\s]+/).map(Number);
+  if (p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180) {
+    return { lat: p[0], lon: p[1] };
+  }
+  return null;
+}
+
+function resolvePlace(raw: string, places: Record<string, PlaceInfo>, fb?: string) {
+  const pt = parsePt(fb);
+  const t = (raw || "").trim();
+  const tl = t.toLowerCase();
+  if (t && places[t]) {
+    const x = places[t];
+    return { key: t, name: x.name || t, lat: x.lat, lon: x.lon };
+  }
+  for (const [k, x] of Object.entries(places)) {
+    if (
+      k.toLowerCase() === tl ||
+      (x.name && x.name.toLowerCase() === tl) ||
+      (tl && x.name && x.name.toLowerCase().includes(tl))
+    ) {
+      return { key: k, name: x.name || k, lat: x.lat, lon: x.lon };
+    }
+  }
+  if (pt) {
+    return {
+      key: tl || `${pt.lat.toFixed(3)},${pt.lon.toFixed(3)}`,
+      name: t || `${pt.lat.toFixed(2)}, ${pt.lon.toFixed(2)}`,
+      lat: pt.lat,
+      lon: pt.lon,
+    };
+  }
+  return null;
+}
+
+function pKey(r: AktRecord): string {
+  return r.personId || String(r.id);
+}
+
+function pName(r: AktRecord): string {
+  if (r.visningsnamn?.trim()) return r.visningsnamn.trim();
+  const f = [r.fnamn, r.mnamn, r.enamn].filter(Boolean).join(" ").trim();
+  return f || r.personId || `Person ${r.id}`;
 }
 
 export default function MapClient({
@@ -23,355 +84,475 @@ export default function MapClient({
   places,
   projectName,
   initialError,
+  records = [],
+  scenarios = [],
 }: {
   initialStories: MapStoryRow[];
   places: Record<string, PlaceInfo>;
   projectName: string;
   initialError: string | null;
+  records?: AktRecord[];
+  scenarios?: Scenario[];
 }) {
-  const [stories, setStories] = useState<MapStoryRow[]>(initialStories);
-  const [storyId, setStoryId] = useState<string>(initialStories[0]?.id ?? "");
-  const [stepIdx, setStepIdx] = useState<number>(0);
-  const [currentPlace, setCurrentPlace] = useState<string | null>(null);
-  const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [visited, setVisited] = useState<Set<string>>(() => new Set());
-  const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [speed, setSpeed] = useState<number>(1500);
-  const [historyOpen, setHistoryOpen] = useState<boolean>(false);
-  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const [errorMsg] = useState<string | null>(initialError);
-
-  const playContainerRef = useRef<HTMLDivElement | null>(null);
-
-  const activeStory = useMemo(
-    () => stories.find((s) => s.id === storyId) ?? stories[0],
-    [stories, storyId]
-  );
-  const step = activeStory?.steps_json?.[stepIdx];
-
-  const advance = useCallback(
-    (optionIndex: number) => {
-      if (!step) return;
-      const opt = step.options[optionIndex];
-      if (!opt) return;
-      setHistory((prev) => [...prev, { year: step.year, text: opt.text, place: opt.place, kind: opt.kind }]);
-      setCurrentPlace(opt.place);
-      setVisited((prev) => {
-        const next = new Set(prev);
-        next.add(opt.place);
-        return next;
-      });
-      setStepIdx((prev) => prev + 1);
-    },
-    [step]
-  );
-
-  const stepForward = useCallback(() => {
-    if (!step || step.options.length === 0) return;
-    const idx = step.options.length === 1 ? 0 : Math.floor(Math.random() * step.options.length);
-    advance(idx);
-  }, [step, advance]);
-
-  const restart = useCallback(() => {
-    setIsPlaying(false);
-    setStepIdx(0);
-    setCurrentPlace(null);
-    setHistory([]);
-    setVisited(new Set());
-  }, []);
-
-  const shuffle = useCallback(() => {
-    if (!activeStory) return;
-    setIsPlaying(false);
-    const nextHistory: HistoryEntry[] = [];
-    const nextVisited = new Set<string>();
-    let lastPlace: string | null = null;
-
-    activeStory.steps_json.forEach((st) => {
-      if (!st.options.length) return;
-      const idx = st.options.length === 1 ? 0 : Math.floor(Math.random() * st.options.length);
-      const opt = st.options[idx];
-      nextHistory.push({ year: st.year, text: opt.text, place: opt.place, kind: opt.kind });
-      nextVisited.add(opt.place);
-      lastPlace = opt.place;
-    });
-
-    setHistory(nextHistory);
-    setVisited(nextVisited);
-    setCurrentPlace(lastPlace);
-    setStepIdx(activeStory.steps_json.length);
-  }, [activeStory]);
-
-  const toggleFullscreen = useCallback(() => {
-    const el = playContainerRef.current;
-    if (!el) return;
-    if (!document.fullscreenElement) {
-      el.requestFullscreen?.().catch(() => {});
-    } else {
-      document.exitFullscreen?.().catch(() => {});
+  const treeList = useMemo(() => {
+    if (scenarios.length > 0) {
+      return scenarios.map((sc) => sc.name).filter(Boolean);
     }
+    const fromRecords = Array.from(
+      new Set(records.map((r) => (r.tradNamn || "").trim()).filter(Boolean))
+    );
+    if (fromRecords.length > 0) return fromRecords;
+    return initialStories.map((st) => st.name).filter(Boolean);
+  }, [scenarios, records, initialStories]);
+
+  const [selectedTree, setSelectedTree] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [zoomMode, setZoomMode] = useState<"tight" | "wide">("wide");
+  const [stepIdx, setStepIdx] = useState<number>(0);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [speed, setSpeed] = useState<number>(2500);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [toast, setToast] = useState<MapToast | null>(null);
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const leafletRef = useRef<typeof LType | null>(null);
+  const mapInstanceRef = useRef<LType.Map | null>(null);
+  const layerGroupRef = useRef<LType.LayerGroup | null>(null);
+  const hasFittedRef = useRef<boolean>(false);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const filmMode = isPlaying || isFullscreen;
+
+  const showToast = useCallback((title: string, detail: string) => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    const id = Date.now() + Math.random();
+    setToast({ id, title, detail });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast((cur) => (cur?.id === id ? null : cur));
+    }, 4500);
   }, []);
 
   useEffect(() => {
-    if (!step && isPlaying) setIsPlaying(false);
-  }, [step, isPlaying]);
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const activeScenario = useMemo(
+    () => scenarios.find((sc) => sc.name === selectedTree) ?? null,
+    [scenarios, selectedTree]
+  );
+
+  const filteredRecords = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const scenarioNames = new Set(
+      (activeScenario?.nodes_json || [])
+        .map((nd) => (nd.name || "").trim().toLowerCase())
+        .filter(Boolean)
+    );
+
+    return records.filter((r) => {
+      const nm = pName(r).toLowerCase();
+      const tr = (r.tradNamn || "").trim().toLowerCase();
+      const sel = selectedTree.trim().toLowerCase();
+
+      if (sel) {
+        const directTreeMatch = tr === sel;
+        const scenarioNodeMatch = scenarioNames.size > 0 && scenarioNames.has(nm);
+        if (!directTreeMatch && !scenarioNodeMatch) return false;
+      }
+
+      if (!q) return true;
+      const placeMatch =
+        (r.handelser || []).some(
+          (ev) => (ev.ort || "").toLowerCase().includes(q) || (ev.typ || "").toLowerCase().includes(q)
+        ) ||
+        (r.bostader || []).some(
+          (b) => (b.ort || "").toLowerCase().includes(q) || (b.adress || "").toLowerCase().includes(q)
+        );
+      return nm.includes(q) || tr.includes(q) || placeMatch;
+    });
+  }, [records, selectedTree, activeScenario, searchQuery]);
+
+  const nodes = useMemo(() => {
+    const list: ChainNode[] = [];
+    for (const r of filteredRecords) {
+      const k = pKey(r);
+      const nm = pName(r);
+      const tr = selectedTree || (r.tradNamn || "").trim() || "Träd";
+      for (const ev of r.handelser || []) {
+        const yr = parseYr(ev.datum);
+        if (yr === null) continue;
+        const pl = resolvePlace(ev.ort, places);
+        if (!pl) continue;
+        list.push({
+          id: `e-${k}-${ev.id}`,
+          pKey: k,
+          pName: nm,
+          treeName: tr,
+          year: yr,
+          endYear: yr,
+          kind: "händelse",
+          label: ev.typ || "Händelse",
+          placeKey: pl.key,
+          placeName: pl.name,
+          lat: pl.lat,
+          lon: pl.lon,
+        });
+      }
+      for (const b of r.bostader || []) {
+        const sY = parseYr(b.franAr);
+        const eY = parseYr(b.tillAr) ?? sY;
+        if (sY === null || eY === null) continue;
+        const pl = resolvePlace(b.ort || b.forsamling || b.adress, places, b.koordinater);
+        if (!pl) continue;
+        list.push({
+          id: `b-${k}-${b.id}`,
+          pKey: k,
+          pName: nm,
+          treeName: tr,
+          year: sY,
+          endYear: Math.max(sY, eY),
+          kind: "flytt",
+          label: b.adress ? `Boende: ${b.adress}` : "Boende/flytt",
+          placeKey: pl.key,
+          placeName: pl.name,
+          lat: pl.lat,
+          lon: pl.lon,
+        });
+      }
+    }
+    list.sort((a, b) => a.year - b.year || a.pName.localeCompare(b.pName, "sv"));
+    return list;
+  }, [filteredRecords, places, selectedTree]);
+
+  const currentNode = nodes[stepIdx] ?? null;
+
+  const goNext = useCallback(() => {
+    if (!nodes.length) return;
+    const next = Math.min(stepIdx + 1, nodes.length - 1);
+    setStepIdx(next);
+    const n = nodes[next];
+    if (n) showToast(`${n.year} · ${n.placeName}`, `${n.pName}: ${n.label}`);
+  }, [nodes, stepIdx, showToast]);
+
+  const goPrev = useCallback(() => {
+    if (!nodes.length) return;
+    const prev = Math.max(stepIdx - 1, 0);
+    setStepIdx(prev);
+    const n = nodes[prev];
+    if (n) showToast(`${n.year} · ${n.placeName}`, `${n.pName}: ${n.label}`);
+  }, [nodes, stepIdx, showToast]);
+
+  const togglePlay = useCallback(() => {
+    if (!nodes.length) return;
+    setIsPlaying((p) => {
+      const nextPlaying = !p;
+      if (nextPlaying && nodes[stepIdx]) {
+        const n = nodes[stepIdx];
+        showToast(`${n.year} · ${n.placeName}`, `${n.pName}: ${n.label}`);
+      }
+      return nextPlaying;
+    });
+  }, [nodes, stepIdx, showToast]);
 
   useEffect(() => {
     if (!isPlaying) return;
-    const timer = setInterval(() => stepForward(), speed);
-    return () => clearInterval(timer);
-  }, [isPlaying, speed, stepForward]);
+    const t = window.setInterval(() => {
+      setStepIdx((cur) => {
+        if (cur + 1 >= nodes.length) {
+          setIsPlaying(false);
+          return cur;
+        }
+        const nextIdx = cur + 1;
+        const n = nodes[nextIdx];
+        if (n) showToast(`${n.year} · ${n.placeName}`, `${n.pName}: ${n.label}`);
+        return nextIdx;
+      });
+    }, speed);
+    return () => window.clearInterval(t);
+  }, [isPlaying, speed, nodes, showToast]);
 
-  useEffect(() => {
-    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
-    document.addEventListener("fullscreenchange", onFsChange);
-    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  const toggleFullscreen = useCallback(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    if (!document.fullscreenElement) el.requestFullscreen?.().catch(() => {});
+    else document.exitFullscreen?.().catch(() => {});
   }, []);
 
-  const trailPoints = useMemo(() => {
-    return history
-      .map((h) => {
-        const p = places[h.place];
-        if (!p) return null;
-        const pos = toSVG(p);
-        return `${pos.x},${pos.y}`;
-      })
-      .filter(Boolean) as string[];
-  }, [history, places]);
+  useEffect(() => {
+    const fn = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", fn);
+    return () => document.removeEventListener("fullscreenchange", fn);
+  }, []);
 
-  const trailD = trailPoints.length >= 2 ? `M ${trailPoints.join(" L ")}` : "";
-  const activePlaceObj = currentPlace ? places[currentPlace] : null;
-  const activePos = activePlaceObj ? toSVG(activePlaceObj) : null;
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!mapContainerRef.current || mapInstanceRef.current) return;
+      const L = (await import("leaflet")).default;
+      if (cancelled || !mapContainerRef.current) return;
+      leafletRef.current = L;
+      const map = L.map(mapContainerRef.current, {
+        center: [61.5, 15.5],
+        zoom: 4,
+        zoomControl: true,
+        scrollWheelZoom: true,
+      });
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap contributors",
+        maxZoom: 18,
+      }).addTo(map);
+      const group = L.layerGroup().addTo(map);
+      mapInstanceRef.current = map;
+      layerGroupRef.current = group;
+    })();
+    return () => {
+      cancelled = true;
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
+        layerGroupRef.current = null;
+        hasFittedRef.current = false;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const L = leafletRef.current;
+    const map = mapInstanceRef.current;
+    const group = layerGroupRef.current;
+    if (!L || !map || !group) return;
+
+    group.clearLayers();
+    const bounds: [number, number][] = [];
+    const activeSlice = nodes.slice(0, stepIdx + 1);
+
+    const byP = new Map<string, ChainNode[]>();
+    for (const n of activeSlice) {
+      const arr = byP.get(n.pKey) || [];
+      arr.push(n);
+      byP.set(n.pKey, arr);
+    }
+
+    const colors = ["#2563eb", "#0d9488", "#9333ea", "#d97706", "#db2777"];
+    let idxP = 0;
+
+    for (const [, pNodes] of byP.entries()) {
+      const col = colors[idxP % colors.length];
+      idxP += 1;
+      const pts: [number, number][] = pNodes.map((n) => [n.lat, n.lon]);
+      if (pts.length >= 2) {
+        L.polyline(pts, {
+          color: col,
+          weight: 3,
+          opacity: 0.85,
+          dashArray: "6, 8",
+        }).addTo(group);
+      }
+      for (const n of pNodes) {
+        bounds.push([n.lat, n.lon]);
+        const isCurrent = currentNode?.id === n.id;
+        const mk = L.circleMarker([n.lat, n.lon], {
+          radius: isCurrent ? 9 : 6,
+          color: isCurrent ? "#111827" : col,
+          weight: isCurrent ? 3 : 2,
+          fillColor: col,
+          fillOpacity: 0.85,
+        });
+        mk.on("click", () => {
+          showToast(`${n.year} · ${n.placeName}`, `${n.pName}: ${n.label}`);
+        });
+        mk.addTo(group);
+      }
+    }
+
+    const focusZoom = zoomMode === "tight" ? 10 : 6;
+    const fitMaxZoom = zoomMode === "tight" ? 10 : 6;
+
+    if (currentNode && Number.isFinite(currentNode.lat) && Number.isFinite(currentNode.lon)) {
+      map.flyTo([currentNode.lat, currentNode.lon], focusZoom, { duration: 1.0 });
+    } else if (bounds.length > 0 && !hasFittedRef.current) {
+      hasFittedRef.current = true;
+      map.fitBounds(L.latLngBounds(bounds), { padding: [45, 45], maxZoom: fitMaxZoom });
+    }
+  }, [nodes, stepIdx, currentNode, zoomMode, showToast]);
 
   return (
     <>
-      <Topbar />
+      <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+      {!filmMode && <Topbar />}
 
-      <div className="mp-subbar">
-        <div className="mp-crumb">
-          Karta<span className="mp-sep">/</span><b>{projectName || "—"}</b><span className="mp-sep">/</span><span>{activeStory?.name ?? "—"}</span>
-        </div>
-        <span className="mp-pill mp-pill--live">Kartspår</span>
-        <span className="mp-spacer" />
-      </div>
-
-      {errorMsg && (
-        <div style={{ padding: "10px 24px", background: "#fff5f5", color: "#a4262c", borderBottom: "1px solid #e3e3e3", fontSize: "13px" }}>
-          {errorMsg}
+      {!filmMode && initialError && (
+        <div style={{ padding: "8px 20px", background: "#fff5f5", color: "#a4262c", fontSize: "13px" }}>
+          {initialError}
         </div>
       )}
 
-      <div ref={playContainerRef} className="mp-play-container">
-        <div className="mp-toolbar">
-          <div className="mp-tb-group">
-            <select
-              className="mp-tb-select"
-              value={activeStory?.id ?? ""}
-              aria-label="Välj spår"
-              onChange={(e) => {
-                setStoryId(e.target.value);
-                restart();
-              }}
-            >
-              {stories.map((st) => (
-                <option key={st.id} value={st.id}>
-                  {st.name}
-                </option>
-              ))}
-            </select>
-            <button className="mp-tb-btn" type="button" onClick={restart}>
-              Börja om
-            </button>
-            <button className="mp-tb-btn" type="button" onClick={shuffle}>
-              Slumpa
-            </button>
-          </div>
+      <div ref={stageRef} className="mp-play-container">
+        {!filmMode && (
+          <div className="mp-toolbar">
+            <div className="mp-tb-group">
+              <select
+                className="mp-tb-select"
+                value={selectedTree}
+                aria-label="Välj träd"
+                onChange={(e) => {
+                  setIsPlaying(false);
+                  setSelectedTree(e.target.value);
+                  setStepIdx(0);
+                  hasFittedRef.current = false;
+                }}
+              >
+                <option value="">Välj träd...</option>
+                {treeList.map((tr) => (
+                  <option key={tr} value={tr}>
+                    {tr}
+                  </option>
+                ))}
+              </select>
 
-          <div className="mp-tb-sep" />
+              <input
+                type="search"
+                value={searchQuery}
+                placeholder="Sök..."
+                aria-label="Sök"
+                onChange={(e) => {
+                  setIsPlaying(false);
+                  setSearchQuery(e.target.value);
+                  setStepIdx(0);
+                  hasFittedRef.current = false;
+                }}
+                style={{
+                  width: "180px",
+                  padding: "4px 8px",
+                  border: "1px solid #d1d5db",
+                  borderRadius: "4px",
+                  background: "#fff",
+                  fontSize: "13px",
+                }}
+              />
 
-          <div className="mp-tb-group">
-            <button
-              className={`mp-tb-btn ${!isPlaying ? "mp-tb-primary" : ""}`}
-              type="button"
-              disabled={!step}
-              onClick={() => setIsPlaying((p) => !p)}
-            >
-              <span>{isPlaying ? "Paus" : "Spela"}</span>
-            </button>
-            <button className="mp-tb-btn" type="button" disabled={!step} onClick={stepForward}>
-              Steg
-            </button>
-            <select
-              className="mp-tb-select"
-              value={speed}
-              aria-label="Hastighet"
-              onChange={(e) => setSpeed(Number(e.target.value))}
-            >
-              <option value={3000}>Långsam (3s)</option>
-              <option value={1500}>Normal (1.5s)</option>
-              <option value={800}>Snabb (0.8s)</option>
-            </select>
-          </div>
+              <select
+                className="mp-tb-select"
+                value={speed}
+                aria-label="Hastighet"
+                onChange={(e) => setSpeed(Number(e.target.value))}
+              >
+                <option value={4000}>Lugn (4s)</option>
+                <option value={2500}>Normal (2.5s)</option>
+                <option value={1500}>Snabb (1.5s)</option>
+              </select>
 
-          <div className="mp-tb-current">
-            <span className="mp-tb-current-year">
-              {history.length ? history[history.length - 1].year : "—"}
-            </span>
-            <span className="mp-tb-current-loc">
-              {activePlaceObj ? `${activePlaceObj.name} · ${activePlaceObj.region}` : "Ej påbörjad"}
-            </span>
-          </div>
+              <select
+                className="mp-tb-select"
+                value={zoomMode}
+                aria-label="Zoomläge"
+                onChange={(e) => {
+                  setZoomMode(e.target.value === "tight" ? "tight" : "wide");
+                  hasFittedRef.current = false;
+                }}
+              >
+                <option value="wide">Minimal zoom</option>
+                <option value="tight">Stor zoom</option>
+              </select>
+            </div>
 
-          <div className="mp-tb-sep" />
+            <div className="mp-tb-current">
+              <span className="mp-tb-current-year">{currentNode ? currentNode.year : "—"}</span>
+              <span className="mp-tb-current-loc">
+                {selectedTree || projectName || ""}
+                {currentNode ? ` · ${currentNode.placeName}` : ""}
+              </span>
+            </div>
 
-          <div className="mp-tb-group">
-            <button className="mp-tb-btn" type="button" onClick={toggleFullscreen}>
-              <span>{isFullscreen ? "Stäng" : "Helskärm"}</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="mp-main">
-          <div className="mp-map-wrap">
-            <svg className="mp-map-svg" viewBox="0 0 300 700" preserveAspectRatio="xMidYMid meet">
-              <g>
-                <path
-                  className="mp-country"
-                  d="
-                    M 58 686
-                    L 50 681
-                    L 58 653
-                    L 38 593
-                    L 24 518
-                    L 38 513
-                    L 50 462
-                    L 44 420
-                    L 58 350
-                    L 50 280
-                    L 90 178
-                    L 128 70
-                    L 162 47
-                    L 210 70
-                    L 270 117
-                    L 282 196
-                    L 230 257
-                    L 150 350
-                    L 144 434
-                    L 170 495
-                    L 130 546
-                    L 130 583
-                    L 90 644
-                    Z"
-                />
-              </g>
-
-              <g>
-                {Object.entries(places).map(([key, p]) => {
-                  const pos = toSVG(p);
-                  const isVisited = visited.has(key);
-                  return (
-                    <g key={key}>
-                      <circle cx={pos.x} cy={pos.y} r={2.2} className={`mp-city-dot ${isVisited ? "is-visited" : ""}`} />
-                      <text
-                        x={pos.x + (p.labelDx || 6)}
-                        y={pos.y + (p.labelDy || -3)}
-                        textAnchor={p.anchor || "start"}
-                        className={`mp-city-label ${isVisited ? "is-visited" : ""}`}
-                      >
-                        {p.name}
-                      </text>
-                    </g>
-                  );
-                })}
-              </g>
-
-              <path className="mp-trail" d={trailD} />
-
-              {activePos && activePlaceObj && (
-                <g className="mp-marker-group" transform={`translate(${activePos.x},${activePos.y})`}>
-                  <circle className="mp-marker-pulse" cx={0} cy={0} r={7} />
-                  <circle className="mp-marker-core" cx={0} cy={0} r={5} />
-                  <text
-                    className="mp-marker-label"
-                    x={activePlaceObj.name.length > 10 ? -6 : 9}
-                    y={3}
-                    textAnchor={activePlaceObj.name.length > 10 ? "end" : "start"}
-                  >
-                    {activePlaceObj.name}
-                  </text>
-                </g>
-              )}
-            </svg>
-          </div>
-
-          <button className="mp-history-toggle" type="button" onClick={() => setHistoryOpen((o) => !o)}>
-            <span>{historyOpen ? "Dölj resa" : "Visa resa"}</span>
-          </button>
-
-          <aside className="mp-history-panel" hidden={!historyOpen}>
-            <div className="mp-history-head">
-              <h3 className="mp-history-title">Resa</h3>
-              <button className="mp-history-close" type="button" aria-label="Stäng" onClick={() => setHistoryOpen(false)}>
-                ×
+            <div className="mp-tb-group">
+              <button className="mp-tb-btn" type="button" onClick={toggleFullscreen}>
+                <span>{isFullscreen ? "Stäng" : "Helskärm"}</span>
               </button>
             </div>
-            <ol className="mp-history-list">
-              {history.length === 0 ? (
-                <li className="mp-history-empty">Ingen resa ännu. Klicka på ett händelsekort nedan för att börja.</li>
-              ) : (
-                history.map((h, i) => (
-                  <li key={i} className={`mp-history-item ${i === history.length - 1 ? "is-current" : ""}`}>
-                    <span className="mp-history-item-year">{h.year}</span>
-                    <span>
-                      <span className="mp-history-item-body">{h.text}</span>
-                      <span className="mp-history-item-place">{places[h.place]?.name ?? h.place}</span>
-                    </span>
-                  </li>
-                ))
-              )}
-            </ol>
-          </aside>
+          </div>
+        )}
+
+        <div className="mp-main" style={{ position: "relative" }}>
+          <div className="mp-map-wrap">
+            <div ref={mapContainerRef} style={{ width: "100%", height: "100%", minHeight: "520px", zIndex: 1 }} />
+          </div>
+
+          {toast && (
+            <div
+              style={{
+                position: "absolute",
+                top: "14px",
+                left: "14px",
+                zIndex: 500,
+                maxWidth: "340px",
+                background: "rgba(17, 24, 39, 0.92)",
+                color: "#fff",
+                padding: "10px 14px",
+                borderRadius: "8px",
+                boxShadow: "0 6px 20px rgba(0,0,0,0.22)",
+                pointerEvents: "none",
+              }}
+            >
+              <div style={{ fontSize: "12px", fontWeight: 700, color: "#fcd34d" }}>{toast.title}</div>
+              <div style={{ fontSize: "13px", marginTop: "2px", lineHeight: 1.35 }}>{toast.detail}</div>
+            </div>
+          )}
         </div>
 
         <div className="mp-dock">
           <div className="mp-dock-head">
-            <span className="mp-dock-label">Nästa händelse</span>
-            <span className="mp-dock-year">{step ? step.year : "—"}</span>
-            <span className="mp-dock-spacer" />
-            <span className="mp-dock-hint">
-              {!step
-                ? "Resan är slut"
-                : step.options.length === 1
-                ? "En händelse — klicka för att spela upp"
-                : "Välj hur resan fortsätter"}
+            <span className="mp-dock-label">
+              {currentNode ? `${currentNode.year} · ${currentNode.placeName}` : "Händelser"}
             </span>
+            <span className="mp-dock-spacer" />
+            <div style={{ display: "flex", gap: "8px" }}>
+              <button
+                className="mp-tb-btn"
+                type="button"
+                disabled={!nodes.length || stepIdx <= 0}
+                onClick={goPrev}
+              >
+                Tillbaka
+              </button>
+              <button
+                className="mp-tb-btn mp-tb-primary"
+                type="button"
+                disabled={!nodes.length}
+                onClick={togglePlay}
+              >
+                <span>{isPlaying ? "Stopp" : "Play"}</span>
+              </button>
+              <button
+                className="mp-tb-btn"
+                type="button"
+                disabled={!nodes.length || stepIdx >= nodes.length - 1}
+                onClick={goNext}
+              >
+                Nästa steg
+              </button>
+            </div>
           </div>
 
           <div className="mp-dock-options">
-            {!step ? (
+            {!currentNode ? (
               <div className="mp-option-card is-end">
                 <div className="mp-end-marker">
-                  <div className="mp-end-marker-title">Resan är slut</div>
-                  <div className="mp-end-marker-sub">Börja om eller välj ett annat spår</div>
+                  <div className="mp-end-marker-title">Inga händelser att visa</div>
+                  <div className="mp-end-marker-sub">Välj träd i listan ovan</div>
                 </div>
               </div>
             ) : (
-              step.options.map((opt, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  className={`mp-option-card ${step.options.length === 1 ? "is-single" : ""}`}
-                  onClick={() => advance(idx)}
-                >
-                  <span className="mp-option-card-year">{step.year}</span>
-                  <span className="mp-option-card-text">{opt.text}</span>
-                  <span className="mp-option-card-place">
-                    {places[opt.place]?.name ?? opt.place}
-                    {places[opt.place]?.region ? ` · ${places[opt.place].region}` : ""}
-                  </span>
-                  <span className="mp-option-card-kind">{opt.kind}</span>
-                </button>
-              ))
+              <div className="mp-option-card is-single">
+                <span className="mp-option-card-year">{currentNode.year}</span>
+                <span className="mp-option-card-text">
+                  {currentNode.pName} – {currentNode.label}
+                </span>
+                <span className="mp-option-card-place">{currentNode.placeName}</span>
+                <span className="mp-option-card-kind">{currentNode.kind}</span>
+              </div>
             )}
           </div>
         </div>

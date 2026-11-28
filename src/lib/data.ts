@@ -1,5 +1,5 @@
-import "server-only";
-import { getSupabaseServer } from "./supabaseServer";
+﻿import "server-only";
+import { getAuthenticatedServer } from "./supabaseServer";
 import type {
   AktRecord, ActivityRow, ChecklistItem, ClusterRow, ClusterStateItem, ClustersData, MapStoryRow, OverviewData, PersonRow, PlaceInfo, PlaceRow, ProjectRow, Scenario, TodoRow,
 } from "./types";
@@ -11,8 +11,8 @@ const EMPTY_OVERVIEW = (error: string | null): OverviewData => ({
 });
 
 export async function loadOverview(): Promise<OverviewData> {
-  const { sb, error } = getSupabaseServer();
-  if (!sb) return EMPTY_OVERVIEW(error);
+  const { sb, user, error } = await getAuthenticatedServer();
+  if (!user || !sb) return EMPTY_OVERVIEW(error ?? "Ej inloggad.");
 
   const [proj, cl, pe, td, ac] = await Promise.all([
     sb.from("potatiskord_project").select("*").eq("id", PROJECT_ID).maybeSingle(),
@@ -34,7 +34,7 @@ export async function loadOverview(): Promise<OverviewData> {
   };
 }
 
-async function loadProjectName(sb: NonNullable<ReturnType<typeof getSupabaseServer>["sb"]>): Promise<string> {
+async function loadProjectName(sb: NonNullable<Awaited<ReturnType<typeof getAuthenticatedServer>>["sb"]>): Promise<string> {
   const { data } = await sb.from("potatiskord_project").select("name").eq("id", PROJECT_ID).maybeSingle();
   return (data as { name?: string } | null)?.name ?? "";
 }
@@ -42,8 +42,8 @@ async function loadProjectName(sb: NonNullable<ReturnType<typeof getSupabaseServ
 export interface TreeData { scenarios: Scenario[]; projectName: string; error: string | null }
 
 export async function loadTree(): Promise<TreeData> {
-  const { sb, error } = getSupabaseServer();
-  if (!sb) return { scenarios: [], projectName: "", error };
+  const { sb, user, error } = await getAuthenticatedServer();
+  if (!user || !sb) return { scenarios: [], projectName: "", error: error ?? "Ej inloggad." };
   const [sc, projectName] = await Promise.all([
     sb.from("potatiskord_scenarios").select("id, name, nodes_json, links_json").order("id"),
     loadProjectName(sb),
@@ -55,8 +55,8 @@ export async function loadTree(): Promise<TreeData> {
 export interface MapData { stories: MapStoryRow[]; places: Record<string, PlaceInfo>; projectName: string; error: string | null }
 
 export async function loadMap(): Promise<MapData> {
-  const { sb, error } = getSupabaseServer();
-  if (!sb) return { stories: [], places: {}, projectName: "", error };
+  const { sb, user, error } = await getAuthenticatedServer();
+  if (!user || !sb) return { stories: [], places: {}, projectName: "", error: error ?? "Ej inloggad." };
   const [st, pl, projectName] = await Promise.all([
     sb.from("potatiskord_map_stories").select("id, name, subtitle, steps_json").order("id"),
     sb.from("potatiskord_places").select("key, name, region, lat, lon, label_dx, label_dy, anchor"),
@@ -72,8 +72,8 @@ export async function loadMap(): Promise<MapData> {
 }
 
 export async function loadClusters(): Promise<ClustersData> {
-  const { sb, error } = getSupabaseServer();
-  if (!sb) return { clusters: [], checklist: [], project: null, error };
+  const { sb, user, error } = await getAuthenticatedServer();
+  if (!user || !sb) return { clusters: [], checklist: [], project: null, error: error ?? "Ej inloggad." };
   const [st, proj] = await Promise.all([
     sb.from("potatiskord_cluster_state").select("clusters, checklist").eq("id", "default").maybeSingle(),
     sb.from("potatiskord_project").select("*").eq("id", PROJECT_ID).maybeSingle(),
@@ -90,16 +90,16 @@ export async function loadClusters(): Promise<ClustersData> {
 }
 
 export async function loadPersonakter(): Promise<{ records: AktRecord[]; error: string | null }> {
-  const { sb, error } = getSupabaseServer();
-  if (!sb) return { records: [], error };
+  const { sb, user, error } = await getAuthenticatedServer();
+  if (!user || !sb) return { records: [], error: error ?? "Ej inloggad." };
   const { data, error: err } = await sb.from("potatiskord_personakter").select("data").order("id");
   if (err) return { records: [], error: err.message };
   return { records: (data ?? []).map((r) => r.data as AktRecord), error: null };
 }
 
-/** Projektnamn till layout/topbar. Tomt om databasen inte nås (visas då som "—"). */
+/** Projektnamn till layout/topbar. Tomt om användaren inte är inloggad eller databasen inte nås. */
 export async function getProjectName(): Promise<string> {
-  const { sb } = getSupabaseServer();
-  if (!sb) return "";
+  const { sb, user } = await getAuthenticatedServer();
+  if (!user || !sb) return "";
   return loadProjectName(sb);
 }

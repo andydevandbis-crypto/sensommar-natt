@@ -5,9 +5,13 @@ import Link from "next/link";
 import { Topbar } from "@/components/Topbar";
 import { getSupabase, supabaseConfigError } from "@/lib/supabaseClient";
 import type { ActivityRow, ClusterRow, OverviewData, PersonRow, ProjectRow, TodoRow } from "@/lib/types";
-import { formatRelationSv } from "@/lib/relationSv";
 
 type FilterMode = "all" | "open" | "high" | "done";
+
+const MISSION_TEXT =
+  "Uppdrag: Hitta Yvonne Margareta Vibergs fader. Metod: Kartlägg kluster 2 för att se vart grenarna binder ihop släkten. På så sätt så kan vi förhoppningsvis utröna om det finns nära släkt som har kännedom om misstänkt fader.";
+
+const DEFAULT_ACTIVITY_LIMIT = 5;
 
 export default function OverviewClient({ initial }: { initial: OverviewData }) {
   const [project, setProject] = useState<ProjectRow | null>(initial.project);
@@ -21,9 +25,15 @@ export default function OverviewClient({ initial }: { initial: OverviewData }) {
   const [category, setCategory] = useState<"dna" | "kallor" | "trad" | "personakter" | "ovrigt">("dna");
   const [due, setDue] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(initial.error);
+  const [showAllActivities, setShowAllActivities] = useState(false);
 
   const activities = useMemo(() => feed.filter((x) => x.kind === "activity"), [feed]);
   const alerts = useMemo(() => feed.filter((x) => x.kind === "alert" || x.kind === "alert_ok"), [feed]);
+
+  const visibleActivities = useMemo(() => {
+    if (showAllActivities) return activities;
+    return activities.slice(0, DEFAULT_ACTIVITY_LIMIT);
+  }, [activities, showAllActivities]);
 
   const counts = useMemo(() => {
     const all = todos.length;
@@ -118,7 +128,7 @@ export default function OverviewClient({ initial }: { initial: OverviewData }) {
           <section className="ov-hero">
             <div className="ov-hero-eyebrow">Uppdrag</div>
             <h1 className="ov-hero-title">{project?.name ?? "—"}</h1>
-            {project?.brief && <p className="ov-hero-brief">{project.brief}</p>}
+            <p className="ov-hero-brief">{MISSION_TEXT}</p>
             <div className="ov-hero-meta">
               <div><span>Start</span><b>{project?.start_date ?? "—"}</b></div>
               <div><span>Ansvarig</span><b>{project?.owner ?? "—"}</b></div>
@@ -217,55 +227,56 @@ export default function OverviewClient({ initial }: { initial: OverviewData }) {
             )}
           </section>
 
-          <section className="ov-section">
-            <div className="ov-section-head">
-              <div className="ov-section-num">02</div>
-              <h2 className="ov-section-title">Personakter & relationer</h2>
-            </div>
-            <ul className="ov-activity">
-              {persons.map((p) => (
-                <li key={p.id}>
-                  <span className="ov-mono ov-muted">{p.cluster_id || "—"}</span>
-                  <span>
-                    <b>{p.name}</b> — {formatRelationSv(p.relation_sv, p.relation_en)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
           {activities.length > 0 && (
             <section className="ov-section">
               <div className="ov-section-head">
-                <div className="ov-section-num">03</div>
+                <div className="ov-section-num">02</div>
                 <h2 className="ov-section-title">Senaste aktivitet</h2>
               </div>
-              <ul className="ov-activity">
-                {activities.map((a) => (
-                  <li key={a.id}>
-                    <time>{a.logged_at}</time>
-                    <span>{a.message}</span>
-                  </li>
-                ))}
-              </ul>
+
+              <details className="ov-activity-dropdown" open>
+                <summary className="ov-activity-summary" style={{ cursor: "pointer", listStyle: "none", display: "flex", alignItems: "center", gap: "8px", marginBottom: "10px" }}>
+                  <span>Visa / dölj senaste aktivitet ({activities.length})</span>
+                </summary>
+
+                <ul className="ov-activity">
+                  {visibleActivities.map((a) => (
+                    <li key={a.id}>
+                      <time>{a.logged_at}</time>
+                      <span>{a.message}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                {activities.length > DEFAULT_ACTIVITY_LIMIT && (
+                  <div style={{ marginTop: "10px" }}>
+                    <button
+                      type="button"
+                      className="ov-filter-btn"
+                      onClick={() => setShowAllActivities((prev) => !prev)}
+                    >
+                      {showAllActivities ? `Visa färre (${DEFAULT_ACTIVITY_LIMIT})` : `Visa alla (${activities.length})`}
+                    </button>
+                  </div>
+                )}
+              </details>
             </section>
           )}
         </main>
 
         <aside className="ov-col-side">
-          <div className="ov-panel">
-            <h3 className="ov-panel-title">Kluster</h3>
-            <ul className="ov-quick-links">
-              {clusters.map((c) => (
-                <li key={c.id}>
-                  <Link href="/clusters">
-                    <span>{c.name}</span>
-                    <span className="ov-ql-count">{c.status} · {c.matches_count}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {project && (
+            <div className="ov-panel">
+              <h3 className="ov-panel-title">Testperson</h3>
+              <dl className="ov-kv">
+                <dt>Namn</dt><dd>{project.test_person_short}</dd>
+                <dt>Kit</dt><dd className="ov-mono">{project.kit}</dd>
+                <dt>Företag</dt><dd>{project.source_platform}</dd>
+                <dt>Matchningar</dt><dd className="ov-mono">{project.matches_total}</dd>
+                <dt>Körning</dt><dd className="ov-mono">{project.run_date}</dd>
+              </dl>
+            </div>
+          )}
 
           {alerts.length > 0 && (
             <div className="ov-panel">
@@ -279,18 +290,19 @@ export default function OverviewClient({ initial }: { initial: OverviewData }) {
             </div>
           )}
 
-          {project && (
-            <div className="ov-panel">
-              <h3 className="ov-panel-title">Testperson</h3>
-              <dl className="ov-kv">
-                <dt>Namn</dt><dd>{project.test_person_short}</dd>
-                <dt>Kit</dt><dd className="ov-mono">{project.kit}</dd>
-                <dt>Företag</dt><dd>{project.source_platform}</dd>
-                <dt>Matchningar</dt><dd className="ov-mono">{project.matches_total}</dd>
-                <dt>Körning</dt><dd className="ov-mono">{project.run_date}</dd>
-              </dl>
-            </div>
-          )}
+          <div className="ov-panel">
+            <h3 className="ov-panel-title">Kluster</h3>
+            <ul className="ov-quick-links">
+              {clusters.map((c) => (
+                <li key={c.id}>
+                  <Link href="/clusters">
+                    <span>{c.name}</span>
+                    <span className="ov-ql-count">{c.status} · {c.matches_count}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
         </aside>
       </div>
     </>
