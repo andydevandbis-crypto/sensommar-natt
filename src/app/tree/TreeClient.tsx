@@ -58,7 +58,7 @@ const HIGHLIGHTED_PERSONAKT_IDS: number[] = [
   58,   // ← byt ut mot dina riktiga personakt-ID:n
   55, 
   56,
-  54,
+  57,
 ];
 
 function parseCmValue(val: unknown): number {
