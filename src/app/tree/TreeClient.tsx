@@ -54,6 +54,12 @@ const CARD_HEIGHT = GRID_SIZE;
 const MIN_ZOOM = 0.3;
 const MAX_ZOOM = 2;
 const ZOOM_STEP = 0.1;
+const HIGHLIGHTED_PERSONAKT_IDS: number[] = [
+  58,   // ← byt ut mot dina riktiga personakt-ID:n
+  55, 
+  56,
+  54,
+];
 
 function parseCmValue(val: unknown): number {
   if (typeof val === "number") return Number.isFinite(val) ? val : 0;
@@ -1436,6 +1442,9 @@ export default function TreeClient({
                   {currentNodes.map((n) => {
                     const isVerified = Boolean(n.known);
                     const isSelected = selectedId === n.id;
+const isHighlighted =
+                   n.personaktId !== undefined &&
+                   HIGHLIGHTED_PERSONAKT_IDS.includes(Number(n.personaktId));
                     const isPlusOpen = openPlusForId === n.id;
                     const matchedAct =
                       (n.personaktId
@@ -1478,16 +1487,25 @@ export default function TreeClient({
                           gap: 6,
                           overflow: "visible",
                           padding: "0 7px",
-                          backgroundColor: isVerified ? "#ecfdf5" : isSelected ? "#f8fafc" : "#ffffff",
-                          border: isVerified
-                            ? "2px solid #0f766e"
-                            : isSelected
-                            ? "2px solid #111827"
-                            : undefined,
-                          boxShadow: isVerified
-                            ? "0 0 0 2px rgba(15, 118, 110, 0.22)"
-                            : undefined,
-                        }}
+                          backgroundColor: isHighlighted
+  			  ? "#fef9c3"
+                          : isVerified
+                          ? "#ecfdf5"
+                          : isSelected
+                          ? "#f8fafc"
+                          : "#ffffff",
+                          border: isHighlighted
+                          ? "2px solid #ca8a04"
+                          : isVerified 
+                          ? "2px solid #0f766e"
+                          : isSelected
+                          ? "2px solid #111827"
+                          : undefined,
+                          boxShadow: isHighlighted
+                          ? "0 0 0 2px rgba(202, 138, 4, 0.28)"
+                          : isVerified
+                          ? "0 0 0 2px rgba(15, 118, 110, 0.22)"
+                          : undefined,                        }}
                       >
                         <div
                           className="tr-node-name"
