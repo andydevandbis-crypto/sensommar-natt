@@ -1,4 +1,4 @@
-﻿"use client";
+﻿﻿"use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -7,6 +7,8 @@ import { getSupabase, supabaseConfigError } from "@/lib/supabaseClient";
 import type { Scenario, TreeLink, TreeNode } from "@/lib/types";
 
 interface PersonaktItem {
+  rowId?: number;
+  snId?: string;
   id: number;
   label: string;
   name: string;
@@ -45,8 +47,13 @@ interface HypotheticalModel {
 }
 
 const GRID_SIZE = 40;
+const SNAP_SIZE = GRID_SIZE / 2;
 const CARD_WIDTH = GRID_SIZE * 5;
-const CARD_HEIGHT = GRID_SIZE * 3;
+const CARD_HEIGHT = GRID_SIZE;
+
+const MIN_ZOOM = 0.3;
+const MAX_ZOOM = 2;
+const ZOOM_STEP = 0.1;
 
 function parseCmValue(val: unknown): number {
   if (typeof val === "number") return Number.isFinite(val) ? val : 0;
@@ -85,7 +92,7 @@ function pickField(d: Record<string, unknown>, keys: string[]): string {
 }
 
 function snapCoord(val: number): number {
-  return Math.max(0, Math.round(val / GRID_SIZE) * GRID_SIZE);
+  return Math.max(0, Math.round(val / SNAP_SIZE) * SNAP_SIZE);
 }
 
 function findFreeSpot(existing: Array<{ x: number; y: number }>, startX = 160, startY = 80): { x: number; y: number } {
@@ -196,18 +203,25 @@ export default function TreeClient({
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(initialError);
 
+  // Zoom
+  const [zoom, setZoom] = useState(1);
+  const [hoveredLink, setHoveredLink] = useState<number | null>(null);
+  const zoomRef = useRef(zoom);
+  useEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
+
   const [personakterList, setPersonakterList] = useState<PersonaktItem[]>([]);
 
-  // Vänster panel: styr vad som fylls i på kort/nod från personakten
   const [cardPersonaktSearch, setCardPersonaktSearch] = useState<string>("");
   const [cardPersonaktId, setCardPersonaktId] = useState<string>("");
 
-  // Hypotesrad under menyn: styr hypotesperson och hypotesredogörelse
   const [hypSearch, setHypSearch] = useState<string>("");
   const [hypPersonaktId, setHypPersonaktId] = useState<string>("");
 
   const isFirstRender = useRef(true);
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
+  const canvasInnerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -388,17 +402,25 @@ export default function TreeClient({
     };
   }, [currentNodes]);
 
+  // Arbetsytans storlek: alltid dynamisk, även i normalt läge (fixar "osynlig vägg")
+  const canvasW = Math.max(isFullscreen ? 2400 : 1400, treeBounds.maxX + (isFullscreen ? 500 : 800));
+  const canvasH = Math.max(isFullscreen ? 1800 : 1200, treeBounds.maxY + (isFullscreen ? 500 : 800));
+
+  // Centrera i stor bild – vänta tills layouten är klar
   useEffect(() => {
     if (!isFullscreen) return;
     const el = canvasWrapRef.current;
     if (!el) return;
-    const frame = requestAnimationFrame(() => {
-      const targetLeft = Math.max(0, treeBounds.centerX - el.clientWidth / 2);
-      const targetTop = Math.max(0, treeBounds.centerY - el.clientHeight / 2);
-      el.scrollTo({ left: targetLeft, top: targetTop, behavior: "instant" as ScrollBehavior });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [isFullscreen, treeBounds.centerX, treeBounds.centerY]);
+    const timer = setTimeout(() => {
+      const z = zoomRef.current;
+      const targetLeft = Math.max(0, treeBounds.centerX * z - el.clientWidth / 2);
+      const targetTop = Math.max(0, treeBounds.centerY * z - el.clientHeight / 2);
+      el.scrollTo({ left: targetLeft, top: targetTop, behavior: "auto" });
+    }, 60);
+    return () => clearTimeout(timer);
+    // endast på fullscreen-öppning – medvetet inte zoom/treeBounds
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFullscreen]);
 
   const updateCurrent = useCallback(
     (updater: (sc: Scenario) => Scenario) => {
@@ -628,6 +650,17 @@ export default function TreeClient({
     setOpenPlusForId(null);
   };
 
+  // Hjälpare: koordinater i den o-zoomade "canvas"-rymden
+  const getCanvasCoords = (e: React.MouseEvent): { x: number; y: number } | null => {
+    const inner = canvasInnerRef.current;
+    if (!inner) return null;
+    const rect = inner.getBoundingClientRect();
+    return {
+      x: (e.clientX - rect.left) / zoom,
+      y: (e.clientY - rect.top) / zoom,
+    };
+  };
+
   const handleNodeMouseDown = (e: React.MouseEvent<HTMLDivElement>, node: ExtendedNode) => {
     e.stopPropagation();
     if (!current) return;
@@ -646,21 +679,21 @@ export default function TreeClient({
     }
 
     setSelectedId(node.id);
-    const parent = e.currentTarget.parentElement;
-    if (!parent) return;
-    const parentRect = parent.getBoundingClientRect();
+    const coords = getCanvasCoords(e);
+    if (!coords) return;
     setDraggingId(node.id);
     setDragOffset({
-      dx: e.clientX - parentRect.left - node.x,
-      dy: e.clientY - parentRect.top - node.y,
+      dx: coords.x - node.x,
+      dy: coords.y - node.y,
     });
   };
 
   const handleCanvasMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!draggingId || !current) return;
-    const parentRect = e.currentTarget.getBoundingClientRect();
-    const x = Math.max(0, Math.round(e.clientX - parentRect.left - dragOffset.dx));
-    const y = Math.max(0, Math.round(e.clientY - parentRect.top - dragOffset.dy));
+    const coords = getCanvasCoords(e);
+    if (!coords) return;
+    const x = Math.max(0, Math.round(coords.x - dragOffset.dx));
+    const y = Math.max(0, Math.round(coords.y - dragOffset.dy));
     updateCurrent((sc) => ({
       ...sc,
       nodes_json: sc.nodes_json.map((n) => (n.id === draggingId ? { ...n, x, y } : n)),
@@ -693,20 +726,16 @@ export default function TreeClient({
     setOpenPlusForId(null);
   };
 
-  const clearLinkAndVerifyNodes = (idx: number) => {
+  // Tar bara bort själva linjen – påverkar inte nodernas status
+  const removeLink = (idx: number) => {
     if (!current) return;
-    const targetLink = currentLinks[idx];
-    if (!targetLink) return;
     updateCurrent((sc) => ({
       ...sc,
-      nodes_json: sc.nodes_json.map((n) =>
-        n.id === targetLink.from || n.id === targetLink.to ? { ...n, known: true } : n
-      ),
       links_json: sc.links_json.filter((_, i) => i !== idx),
     }));
   };
 
-    const handleFillFromPersonakt = () => {
+  const handleFillFromPersonakt = () => {
     const found = personakterList.find((p) => String(p.id) === cardPersonaktId);
     if (!found || !selectedNode) return;
     updateCurrent((sc) => ({
@@ -1173,21 +1202,6 @@ export default function TreeClient({
                     </button>
                   ))}
                 </div>
-
-                <div style={{ fontSize: 11, color: "#1f2937", lineHeight: 1.4 }}>
-                  {activePersonForHyp ? (
-                    <>
-                      <b>Hypotesredogörelse:</b> Gäller <b>{activePersonForHyp.name}</b>
-                      {activePersonForHyp.cm > 0 ? ` (${activePersonForHyp.cm} cM)` : ""} · Född: {activePersonForHyp.birth} · Död: {activePersonForHyp.death} · Ort: {activePersonForHyp.place}
-                      {activePersonForHyp.note && activePersonForHyp.note !== "—" ? ` · Övrigt: ${activePersonForHyp.note}` : ""} · Sannolikhetsmodeller:{" "}
-                      {generatedModels.map((m) => `${m.title} (${m.prob}%)`).join(", ")}
-                    </>
-                  ) : (
-                    <>
-                      <b>Hypotesredogörelse:</b> Ingen person hittades för sökbegreppet.
-                    </>
-                  )}
-                </div>
               </div>
             </>
           )}
@@ -1195,17 +1209,17 @@ export default function TreeClient({
           <div
             ref={canvasWrapRef}
             className="tr-canvas-wrap"
-            style={
-              isFullscreen
+            style={{
+              position: "relative",
+              ...(isFullscreen
                 ? {
-                    position: "relative",
                     flex: 1,
                     width: "100vw",
                     height: "100vh",
                     overflow: "auto",
                   }
-                : undefined
-            }
+                : {}),
+            }}
             onMouseMove={handleCanvasMouseMove}
             onMouseUp={handleCanvasMouseUp}
           >
@@ -1227,123 +1241,294 @@ export default function TreeClient({
               </button>
             )}
 
+            {/* Zoom-kontroller */}
+            <div
+              style={{
+                position: "absolute",
+                bottom: 16,
+                right: 16,
+                zIndex: 100,
+                display: "flex",
+                flexDirection: "column",
+                gap: 4,
+                backgroundColor: "rgba(255, 255, 255, 0.96)",
+                border: "1px solid #cbd5e1",
+                borderRadius: 8,
+                padding: 4,
+                boxShadow: "0 2px 8px rgba(0, 0, 0, 0.12)",
+                pointerEvents: "auto",
+              }}
+            >
+              <button
+                type="button"
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={() => setZoom((z) => Math.min(MAX_ZOOM, +(z + ZOOM_STEP).toFixed(2)))}
+                disabled={zoom >= MAX_ZOOM}
+                title="Zooma in"
+                style={{
+                  width: 30,
+                  height: 30,
+                  fontSize: 16,
+                  fontWeight: 700,
+                  lineHeight: 1,
+                  border: "1px solid #cbd5e1",
+                  borderRadius: 4,
+                  backgroundColor: "#fff",
+                  color: "#111827",
+                  cursor: zoom >= MAX_ZOOM ? "not-allowed" : "pointer",
+                  opacity: zoom >= MAX_ZOOM ? 0.5 : 1,
+                  padding: 0,
+                }}
+              >
+                +
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={() => setZoom((z) => Math.max(MIN_ZOOM, +(z - ZOOM_STEP).toFixed(2)))}
+                disabled={zoom <= MIN_ZOOM}
+                title="Zooma ut"
+                style={{
+                  width: 30,
+                  height: 30,
+                  fontSize: 16,
+                  fontWeight: 700,
+                  lineHeight: 1,
+                  border: "1px solid #cbd5e1",
+                  borderRadius: 4,
+                  backgroundColor: "#fff",
+                  color: "#111827",
+                  cursor: zoom <= MIN_ZOOM ? "not-allowed" : "pointer",
+                  opacity: zoom <= MIN_ZOOM ? 0.5 : 1,
+                  padding: 0,
+                }}
+              >
+                −
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={() => setZoom(1)}
+                title="Återställ zoom (1:1)"
+                style={{
+                  width: 30,
+                  height: 22,
+                  fontSize: 10,
+                  fontWeight: 600,
+                  lineHeight: 1,
+                  border: "1px solid #cbd5e1",
+                  borderRadius: 4,
+                  backgroundColor: "#fff",
+                  color: "#4b5563",
+                  cursor: "pointer",
+                  padding: 0,
+                }}
+              >
+                {Math.round(zoom * 100)}%
+              </button>
+            </div>
+
             <div
               className="tr-canvas"
               onClick={handleCanvasClick}
               style={{
-                minWidth: isFullscreen ? Math.max(2400, treeBounds.maxX + 400) : undefined,
-                minHeight: isFullscreen ? Math.max(1600, treeBounds.maxY + 400) : undefined,
-                backgroundSize: `${GRID_SIZE}px ${GRID_SIZE}px`,
-                backgroundImage:
-                  "linear-gradient(to right, rgba(0, 0, 0, 0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(0, 0, 0, 0.06) 1px, transparent 1px)",
+                width: canvasW * zoom,
+                height: canvasH * zoom,
+                position: "relative",
+                transition: "width 0.15s ease-out, height 0.15s ease-out",
               }}
             >
-              <svg className="tr-svg">
-                {currentLinks.map((link, i) => {
-                  const a = nodeMap.get(link.from);
-                  const b = nodeMap.get(link.to);
-                  if (!a || !b) return null;
-                  const x1 = a.x + CARD_WIDTH / 2;
-                  const y1 = a.y + CARD_HEIGHT / 2;
-                  const x2 = b.x + CARD_WIDTH / 2;
-                  const y2 = b.y + CARD_HEIGHT / 2;
-                  const dashed = link.type === "dashed";
+              <div
+                ref={canvasInnerRef}
+                style={{
+                  width: canvasW,
+                  height: canvasH,
+                  transform: `scale(${zoom})`,
+                  transformOrigin: "0 0",
+                  position: "relative",
+                  transition: "transform 0.12s ease-out",
+                  backgroundSize: `${GRID_SIZE}px ${GRID_SIZE}px`,
+                  backgroundImage:
+                    "linear-gradient(to right, rgba(0, 0, 0, 0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(0, 0, 0, 0.06) 1px, transparent 1px)",
+                }}
+              >
+                <svg
+  className="tr-svg"
+  style={{
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: "100%",
+    height: "100%",
+    overflow: "visible",
+  }}
+>
+  {currentLinks.map((link, i) => {
+    const a = nodeMap.get(link.from);
+    const b = nodeMap.get(link.to);
+    if (!a || !b) return null;
+    const x1 = a.x + CARD_WIDTH / 2;
+    const y1 = a.y + CARD_HEIGHT / 2;
+    const x2 = b.x + CARD_WIDTH / 2;
+    const y2 = b.y + CARD_HEIGHT / 2;
+    const dashed = link.type === "dashed";
+    const isHover = hoveredLink === i;
+    const lineColor = isHover ? "#dc2626" : "#0f766e";
+    const lineWidth = isHover ? 3.5 : 2.5;
 
-                  return (
-                    <g
-                      key={i}
-                      style={{ cursor: "pointer" }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        clearLinkAndVerifyNodes(i);
-                      }}
-                    >
-                      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="transparent" strokeWidth={14} />
-                      <line
-                        x1={x1}
-                        y1={y1}
-                        x2={x2}
-                        y2={y2}
-                        className={`tr-link ${dashed ? "tr-link--dashed" : ""}`}
-                      />
-                      <circle cx={x1} cy={y1} r={3} className={`tr-link-dot ${dashed ? "tr-link-dot--dashed" : ""}`} />
-                      <circle cx={x2} cy={y2} r={3} className={`tr-link-dot ${dashed ? "tr-link-dot--dashed" : ""}`} />
-                    </g>
-                  );
-                })}
-              </svg>
+    return (
+      <g
+        key={i}
+        style={{ cursor: "pointer" }}
+        onMouseEnter={() => setHoveredLink(i)}
+        onMouseLeave={() => setHoveredLink((h) => (h === i ? null : h))}
+        onClick={(e) => {
+          e.stopPropagation();
+          removeLink(i);
+        }}
+      >
+        <title>Klicka för att ta bort linjen</title>
+        {/* Osynlig men klickbar träffyta – 22 px bred */}
+        <line
+          x1={x1}
+          y1={y1}
+          x2={x2}
+          y2={y2}
+          style={{
+            stroke: "rgba(0,0,0,0.001)",
+            strokeWidth: 22,
+            pointerEvents: "stroke",
+          }}
+        />
+        {/* Synlig grön linje */}
+        <line
+          x1={x1}
+          y1={y1}
+          x2={x2}
+          y2={y2}
+          strokeDasharray={dashed ? "7 5" : undefined}
+          style={{
+            stroke: lineColor,
+            strokeWidth: lineWidth,
+            strokeLinecap: "round",
+            pointerEvents: "none",
+            transition: "stroke 0.12s, stroke-width 0.12s",
+          }}
+        />
+        <circle
+          cx={x1}
+          cy={y1}
+          r={4}
+          style={{ fill: lineColor, pointerEvents: "none", transition: "fill 0.12s" }}
+        />
+        <circle
+          cx={x2}
+          cy={y2}
+          r={4}
+          style={{ fill: lineColor, pointerEvents: "none", transition: "fill 0.12s" }}
+        />
+      </g>
+    );
+  })}
+</svg>
 
-              <div className="tr-nodes">
-                {currentNodes.map((n) => {
-                  const isVerified = Boolean(n.known);
-                  const isSelected = selectedId === n.id;
-                  const isPlusOpen = openPlusForId === n.id;
-                  const matchedAct =
-                    (n.personaktId
-                      ? personakterList.find(
-                          (p) =>
-                            String(p.id) === String(n.personaktId) ||
-                            String(p.rowId ?? "") === String(n.personaktId) ||
-                            String(p.snId ?? "").toLowerCase() === String(n.personaktId).toLowerCase()
-                        )
-                      : undefined) ??
-                    personaktByName.get((n.name ?? "").trim().toLowerCase());
+                <div className="tr-nodes">
+                  {currentNodes.map((n) => {
+                    const isVerified = Boolean(n.known);
+                    const isSelected = selectedId === n.id;
+                    const isPlusOpen = openPlusForId === n.id;
+                    const matchedAct =
+                      (n.personaktId
+                        ? personakterList.find(
+                            (p) =>
+                              String(p.id) === String(n.personaktId) ||
+                              String(p.rowId ?? "") === String(n.personaktId) ||
+                              String((p as unknown as { snId?: string }).snId ?? "").toLowerCase() ===
+                                String(n.personaktId).toLowerCase()
+                          )
+                        : undefined) ??
+                      personaktByName.get((n.name ?? "").trim().toLowerCase());
 
-                  const cleanVal = (v?: unknown) => {
-                    const s = String(v ?? "").trim();
-                    return s && s !== "—" ? s : "";
-                  };
-                  const actCm =
-                    matchedAct && Number(matchedAct.cm) > 0 ? `${Number(matchedAct.cm)} cM` : "";
-                  const cmDisplay = actCm || cleanVal(n.cmValue) || "—";
-                  const birthDisplay = cleanVal(matchedAct?.birth) || cleanVal(n.birthYear) || "—";
-                  const deathDisplay = cleanVal(matchedAct?.death) || cleanVal(n.deathYear) || "—";
-                  const placeDisplay = cleanVal(matchedAct?.place) || cleanVal(n.birthPlace) || "—";
-                  const otherDisplay =
-                    cleanVal(matchedAct?.note) || cleanVal(n.otherInfo) || cleanVal(n.meta) || "—";
+                    const cleanVal = (v?: unknown) => {
+                      const s = String(v ?? "").trim();
+                      return s && s !== "—" ? s : "";
+                    };
+                    const birthDisplay = cleanVal(matchedAct?.birth) || cleanVal(n.birthYear) || "—";
 
-                  return (
-                    <div
-                      key={n.id}
-                      onClick={(e) => e.stopPropagation()}
-                      onMouseDown={(e) => handleNodeMouseDown(e, n)}
-                      className={`tr-node tr-node--${n.type} ${isVerified ? "is-known" : ""} ${
-                        isSelected ? "is-selected" : ""
-                      } ${linkSourceId === n.id ? "is-link-source" : ""}`}
-                      style={{
-                        left: `${n.x}px`,
-                        top: `${n.y}px`,
-                        width: `${CARD_WIDTH}px`,
-                        minWidth: `${CARD_WIDTH}px`,
-                        maxWidth: `${CARD_WIDTH}px`,
-                        height: `${CARD_HEIGHT}px`,
-                        minHeight: `${CARD_HEIGHT}px`,
-                        maxHeight: `${CARD_HEIGHT}px`,
-                        boxSizing: "border-box",
-                        overflow: "visible",
-                        padding: "5px 8px",
-                        backgroundColor: isVerified ? "#ecfdf5" : isSelected ? "#f8fafc" : "#ffffff",
-                        border: isVerified
-                          ? "2px solid #0f766e"
-                          : isSelected
-                          ? "2px solid #111827"
-                          : undefined,
-                        boxShadow: isVerified
-                          ? "0 0 0 2px rgba(15, 118, 110, 0.22)"
-                          : undefined,
-                      }}
-                    >
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 4 }}>
-                        <span
-                          className="tr-node-tag"
+                    return (
+                      <div
+                        key={n.id}
+                        onClick={(e) => e.stopPropagation()}
+                        onMouseDown={(e) => handleNodeMouseDown(e, n)}
+                        className={`tr-node tr-node--${n.type} ${isVerified ? "is-known" : ""} ${
+                          isSelected ? "is-selected" : ""
+                        } ${linkSourceId === n.id ? "is-link-source" : ""}`}
+                        style={{
+                          left: `${n.x}px`,
+                          top: `${n.y}px`,
+                          width: `${CARD_WIDTH}px`,
+                          minWidth: `${CARD_WIDTH}px`,
+                          maxWidth: `${CARD_WIDTH}px`,
+                          height: `${CARD_HEIGHT}px`,
+                          minHeight: `${CARD_HEIGHT}px`,
+                          maxHeight: `${CARD_HEIGHT}px`,
+                          boxSizing: "border-box",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 6,
+                          overflow: "visible",
+                          padding: "0 7px",
+                          backgroundColor: isVerified ? "#ecfdf5" : isSelected ? "#f8fafc" : "#ffffff",
+                          border: isVerified
+                            ? "2px solid #0f766e"
+                            : isSelected
+                            ? "2px solid #111827"
+                            : undefined,
+                          boxShadow: isVerified
+                            ? "0 0 0 2px rgba(15, 118, 110, 0.22)"
+                            : undefined,
+                        }}
+                      >
+                        <div
+                          className="tr-node-name"
                           style={{
-                            color: isVerified ? "#0f766e" : undefined,
-                            fontWeight: isVerified ? 700 : undefined,
-                            fontSize: "9px",
+                            flex: "1 1 auto",
+                            minWidth: 0,
+                            fontSize: "11px",
+                            lineHeight: 1,
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            color: isVerified ? "#064e3b" : undefined,
+                          }}
+                          title={n.name}
+                        >
+                          {isVerified && matchedAct ? (
+                            <Link
+                              href={`/persons?id=${matchedAct?.id ?? (matchedAct as unknown as { rowId?: number })?.rowId ?? ""}`}
+                              onMouseDown={(e) => e.stopPropagation()}
+                              onClick={(e) => e.stopPropagation()}
+                              style={{ color: "inherit", textDecoration: "underline" }}
+                            >
+                              {n.name}
+                            </Link>
+                          ) : (
+                            n.name
+                          )}
+                        </div>
+
+                        <span
+                          style={{
+                            flex: "0 0 auto",
+                            fontSize: "10px",
+                            lineHeight: 1,
+                            whiteSpace: "nowrap",
+                            color: isVerified ? "#065f46" : "#4b5563",
                           }}
                         >
-                          {isVerified ? "Verifierad" : n.type === "person" ? "Person" : "Hypotes"}
+                          Född: {birthDisplay}
                         </span>
+
                         <button
                           type="button"
                           onMouseDown={(e) => e.stopPropagation()}
@@ -1353,7 +1538,9 @@ export default function TreeClient({
                             setOpenPlusForId(isPlusOpen ? null : n.id);
                           }}
                           title="Lägg till syskon, mamma eller pappa"
+                          aria-label="Lägg till relation"
                           style={{
+                            flex: "0 0 17px",
                             width: 17,
                             height: 17,
                             lineHeight: "15px",
@@ -1370,103 +1557,54 @@ export default function TreeClient({
                         >
                           +
                         </button>
-                      </div>
 
-                      <div
-                        className="tr-node-name"
-                        style={{
-                          fontSize: "12px",
-                          lineHeight: 1.2,
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          color: isVerified ? "#064e3b" : undefined,
-                        }}
-                        title={n.name}
-                      >
-                        {isVerified && matchedAct ? (
-                          <Link href={`/persons?id=${matchedAct?.id ?? matchedAct?.rowId ?? ""}`}
+                        {isPlusOpen && (
+                          <div
                             onMouseDown={(e) => e.stopPropagation()}
-                            onClick={(e) => e.stopPropagation()}
-                            style={{ color: "inherit", textDecoration: "underline" }}
+                            style={{
+                              position: "absolute",
+                              top: `${CARD_HEIGHT + 4}px`,
+                              left: 0,
+                              zIndex: 30,
+                              display: "flex",
+                              gap: 4,
+                              padding: 4,
+                              backgroundColor: "#ffffff",
+                              border: "1px solid #cbd5e1",
+                              borderRadius: 6,
+                              boxShadow: "0 4px 12px rgba(0,0,0,0.12)",
+                            }}
                           >
-                            {n.name}
-                          </Link>
-                        ) : (
-                          n.name
+                            <button
+                              type="button"
+                              className="tr-btn"
+                              style={{ height: 22, padding: "0 6px", fontSize: 10 }}
+                              onClick={() => addRelativeFromNode(n, "syskon")}
+                            >
+                              + Syskon
+                            </button>
+                            <button
+                              type="button"
+                              className="tr-btn"
+                              style={{ height: 22, padding: "0 6px", fontSize: 10 }}
+                              onClick={() => addRelativeFromNode(n, "mor")}
+                            >
+                              + Mamma
+                            </button>
+                            <button
+                              type="button"
+                              className="tr-btn"
+                              style={{ height: 22, padding: "0 6px", fontSize: 10 }}
+                              onClick={() => addRelativeFromNode(n, "far")}
+                            >
+                              + Pappa
+                            </button>
+                          </div>
                         )}
                       </div>
-
-                      <div
-                        style={{
-                          fontSize: "10px",
-                          lineHeight: 1.22,
-                          color: isVerified ? "#065f46" : "#4b5563",
-                          marginTop: 2,
-                        }}
-                      >
-                        <div>cM: {cmDisplay}</div>
-                        <div>Född: {birthDisplay}</div>
-                        <div>Död: {deathDisplay}</div>
-                        <div>Ort: {placeDisplay}</div>
-                        <div
-                          style={{
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                          }}
-                          title={otherDisplay}
-                        >
-                          Övrigt: {otherDisplay}
-                        </div>
-                      </div>
-
-                      {isPlusOpen && (
-                        <div
-                          onMouseDown={(e) => e.stopPropagation()}
-                          style={{
-                            position: "absolute",
-                            top: `${CARD_HEIGHT + 4}px`,
-                            left: 0,
-                            zIndex: 30,
-                            display: "flex",
-                            gap: 4,
-                            padding: 4,
-                            backgroundColor: "#ffffff",
-                            border: "1px solid #cbd5e1",
-                            borderRadius: 6,
-                            boxShadow: "0 4px 12px rgba(0,0,0,0.12)",
-                          }}
-                        >
-                          <button
-                            type="button"
-                            className="tr-btn"
-                            style={{ height: 22, padding: "0 6px", fontSize: 10 }}
-                            onClick={() => addRelativeFromNode(n, "syskon")}
-                          >
-                            + Syskon
-                          </button>
-                          <button
-                            type="button"
-                            className="tr-btn"
-                            style={{ height: 22, padding: "0 6px", fontSize: 10 }}
-                            onClick={() => addRelativeFromNode(n, "mor")}
-                          >
-                            + Mamma
-                          </button>
-                          <button
-                            type="button"
-                            className="tr-btn"
-                            style={{ height: 22, padding: "0 6px", fontSize: 10 }}
-                            onClick={() => addRelativeFromNode(n, "far")}
-                          >
-                            + Pappa
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>
