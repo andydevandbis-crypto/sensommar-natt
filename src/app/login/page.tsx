@@ -78,7 +78,7 @@ export default function LoginPage() {
             textAlign: "center",
           }}
         >
-          <SealBadge size="{56}"/>
+          <SealBadge size={56} />
           <h1 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>
             UPPDRAG: MAJBRIS - SÖKANDET EFTER EN MORFAR
           </h1>
