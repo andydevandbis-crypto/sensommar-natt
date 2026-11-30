@@ -10,11 +10,11 @@ import { getSupabase } from "@/lib/supabaseClient";
 
 const NAV_ITEMS = [
   { href: "/", label: "Översikt" },
-  { href: "/persons", label: "Personakter" },
-  { href: "/clusters", label: "DNA-kluster" },
   { href: "/tree", label: "Träd" },
   { href: "/map", label: "Karta" },
+  { href: "/persons", label: "Personakter" },
   { href: "/dna-painter", label: "DNA Painter" },
+  { href: "/clusters", label: "DNA-kluster" },
   { href: "/sources", label: "Källor" },
 ];
 
