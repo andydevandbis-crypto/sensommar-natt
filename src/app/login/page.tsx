@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { getSupabase, supabaseConfigError } from "@/lib/supabaseClient";
+import { SealBadge } from "@/components/SealBadge";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -67,6 +68,21 @@ export default function LoginPage() {
           gap: 12,
         }}
       >
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: 8,
+            marginBottom: 4,
+            textAlign: "center",
+          }}
+        >
+          <SealBadge size="{56}"/>
+          <h1 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>
+            UPPDRAG: MAJBRIS - SÖKANDET EFTER EN MORFAR
+          </h1>
+        </div>
         <input
           type="email"
           required

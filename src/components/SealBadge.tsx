@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 
 interface SealBadgeProps {
   size?: number;
@@ -8,43 +8,61 @@ interface SealBadgeProps {
 }
 
 export function SealBadge({ size = 28, className = "" }: SealBadgeProps) {
-  const [imgError, setImgError] = useState(false);
-
-  if (!imgError) {
-    return (
-      <img
-        src="/seal-sensommarnatt.png"
-        alt="Sigill"
-        width={size}
-        height={size}
-        onError={() => setImgError(true)}
-        className={className}
-        style={{
-          width: size,
-          height: size,
-          borderRadius: "50%",
-          objectFit: "cover",
-          border: "1px solid var(--line-strong)",
-          display: "inline-block",
-          flexShrink: 0,
-        }}
-      />
-    );
-  }
-
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 64 64"
+      viewBox="6 14 60 44"
       className={className}
-      aria-label="Sigill"
-      style={{ display: "inline-block", flexShrink: 0 }}
+      aria-label="DNA-logga"
+      style={{
+        width: size,
+        height: size,
+        borderRadius: "6px",
+        backgroundColor: "#ffffff",
+        padding: "2px",
+        border: "1px solid var(--line-strong)",
+        display: "inline-block",
+        flexShrink: 0,
+      }}
     >
-      <circle cx="32" cy="32" r="30" fill="#131c2b" stroke="#d9be82" strokeWidth="2" />
-      <circle cx="43" cy="20" r="6" fill="#f3dfa2" />
-      <path d="M6 44 Q32 39 58 44 L58 58 Q32 62 6 58 Z" fill="#1d3547" />
-      <path d="M12 56 Q16 40 13 31 M20 57 Q22 44 25 36 M28 57 Q29 47 27 40" stroke="#0b0f17" strokeWidth="2" fill="none" />
+      <rect x="6" y="14" width="60" height="44" rx="10" fill="#ffffff" />
+      <g id="color">
+        <rect x="11.3571" y="26.5365" rx="1.5" ry="1.5" width="3.1548" height="18.929" fill="#92d3f5" />
+        <rect x="21.8732" y="29.1655" rx="1.5" ry="1.5" width="3.1548" height="13.6709" fill="#b1cc33" />
+        <rect x="57.4915" y="26.5375" rx="1.5" ry="1.5" width="3.1548" height="18.929" fill="#92d3f5" />
+        <rect x="46.9754" y="29.1665" rx="1.5" ry="1.5" width="3.1548" height="13.6709" fill="#b1cc33" />
+      </g>
+      <g id="line">
+        <path
+          fill="none"
+          stroke="#000000"
+          strokeLinecap="round"
+          strokeMiterlimit="10"
+          strokeWidth="2"
+          d="M9.71,20.2278s22.1194,3.16,26.3,15.8047c5.0627,12.6631,26.28,15.7417,26.28,15.7417"
+        />
+        <path
+          fill="none"
+          stroke="#000000"
+          strokeLinecap="round"
+          strokeMiterlimit="10"
+          strokeWidth="2"
+          d="M38.4036,32.0087C45.5936,21.4437,62.29,20.2258,62.29,20.2258"
+        />
+        <path d="M13.0119,26.5365a1.5,1.5,0,0,1,1.5,1.5v15.929a1.5,1.5,0,0,1-1.5,1.5h-.1548a1.5,1.5,0,0,1-1.5-1.5V28.0365a1.5,1.5,0,0,1,1.5-1.5h.1548m0-2h-.1548a3.504,3.504,0,0,0-3.5,3.5v15.929a3.504,3.504,0,0,0,3.5,3.5h.1548a3.504,3.504,0,0,0,3.5-3.5V28.0365a3.504,3.504,0,0,0-3.5-3.5Z" />
+        <path d="M23.528,29.1655a1.5,1.5,0,0,1,1.5,1.5v10.671a1.5,1.5,0,0,1-1.5,1.5h-.1548a1.5,1.5,0,0,1-1.5-1.5V30.6655a1.5,1.5,0,0,1,1.5-1.5h.1548m0-2h-.1548a3.504,3.504,0,0,0-3.5,3.5v10.671a3.504,3.504,0,0,0,3.5,3.5h.1548a3.504,3.504,0,0,0,3.5-3.5V30.6655a3.504,3.504,0,0,0-3.5-3.5Z" />
+        <path d="M59.1463,26.5375a1.5,1.5,0,0,1,1.5,1.5v15.929a1.5,1.5,0,0,1-1.5,1.5h-.1548a1.5,1.5,0,0,1-1.5-1.5V28.0375a1.5,1.5,0,0,1,1.5-1.5h.1548m0-2h-.1548a3.504,3.504,0,0,0-3.5,3.5v15.929a3.504,3.504,0,0,0,3.5,3.5h.1548a3.504,3.504,0,0,0,3.5-3.5V28.0375a3.504,3.504,0,0,0-3.5-3.5Z" />
+        <path d="M48.63,29.1665a1.5,1.5,0,0,1,1.5,1.5v10.671a1.5,1.5,0,0,1-1.5,1.5h-.1548a1.5,1.5,0,0,1-1.5-1.5V30.6665a1.5,1.5,0,0,1,1.5-1.5H48.63m0-2h-.1548a3.504,3.504,0,0,0-3.5,3.5v10.671a3.504,3.504,0,0,0,3.5,3.5H48.63a3.504,3.504,0,0,0,3.5-3.5V30.6665a3.504,3.504,0,0,0-3.5-3.5Z" />
+        <path
+          fill="none"
+          stroke="#000000"
+          strokeLinecap="round"
+          strokeMiterlimit="10"
+          strokeWidth="2"
+          d="M33.5964,39.9913C26.4064,50.5563,9.71,51.7742,9.71,51.7742"
+        />
+      </g>
     </svg>
   );
 }
