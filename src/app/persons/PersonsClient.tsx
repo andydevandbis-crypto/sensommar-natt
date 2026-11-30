@@ -5,7 +5,7 @@ import { Topbar } from "@/components/Topbar";
 import { getSupabase, supabaseConfigError } from "@/lib/supabaseClient";
 import type { AktRecord, SourceRow } from "@/lib/types";
 
-type RelationRole = "Mamma" | "Pappa" | "Barn" | "Dotter" | "Son";
+type RelationRole = "Mamma" | "Pappa" | "Dotter" | "Son";
 
 const PRESET_EVENT_TYPES = [
   "Födelse",
@@ -13,11 +13,21 @@ const PRESET_EVENT_TYPES = [
   "Skilsmässa",
   "Död",
   "Flytt",
-  "DNA-matchning",
 ] as const;
 
-const ROLE_OPTIONS: RelationRole[] = ["Mamma", "Pappa", "Barn", "Dotter", "Son"];
+const ROLE_OPTIONS: RelationRole[] = ["Mamma", "Pappa", "Dotter", "Son"];
 
+const SOURCE_TYPE_OPTIONS = [
+  "Kyrkobok",
+  "Folkräkning",
+  "Bouppteckning",
+  "Mantalslängd",
+  "Flytt- & vigselattest",
+  "DNA-matchning",
+  "Övrigt",
+] as const;
+
+const MAX_DROPDOWN_ITEMS = 15;
 const UPPDRAG_TEXT = "";
 const UPPDRAG_STORAGE_KEY = "potatiskord_uppdragslista";
 const MAX_STORED_DOC_BYTES = 1_500_000;
@@ -39,9 +49,12 @@ type EventItem = AktRecord["handelser"][number] & {
   franDatum?: string;
   tillDatum?: string;
   egenTyp?: string;
+  ovrigtInfo?: string;
   kallaVal?: string;
   dokument?: string;
   dokumentFil?: StoredDoc | null;
+  personKoppling?: string;
+  personKopplingId?: number | null;
 };
 
 type ResidenceItem = AktRecord["bostader"][number] & {
@@ -131,10 +144,45 @@ function parseSortableDate(val: string | undefined): number {
   return Number.MAX_SAFE_INTEGER;
 }
 
+function extractBirthYear(rec: Pick<ExtendedAktRecord, "handelser">): string {
+  const birthEv = (rec.handelser ?? []).find((h) => {
+    const t = (h.typ ?? "").trim().toLowerCase();
+    return t === "födelse" || t === "födelsedatum" || t === "fodd" || t === "född";
+  });
+  const candidate = birthEv?.franDatum || birthEv?.datum || birthEv?.tillDatum || "";
+  const m = candidate.match(/\b(\d{4})\b/);
+  return m ? m[1] : "";
+}
+
+function buildTreeDisplayName(
+  rec: Pick<
+    ExtendedAktRecord,
+    "fnamn" | "mnamn" | "enamn" | "tnamn" | "personId" | "id" | "handelser"
+  >
+): string {
+  const first = rec.fnamn?.trim() || rec.tnamn?.trim() || "";
+  const last = rec.enamn?.trim() || "";
+  const baseName =
+    [first, last].filter(Boolean).join(" ").trim() ||
+    [rec.fnamn?.trim(), rec.mnamn?.trim(), rec.enamn?.trim()]
+      .filter(Boolean)
+      .join(" ")
+      .trim() ||
+    `Person (${cleanSnCode(rec.personId, rec.id)})`;
+  const birthYear = extractBirthYear(rec);
+  return birthYear ? `${baseName} (${birthYear})` : baseName;
+}
+
 function normalizeRelationType(rawTyp: string | undefined): string {
   const t = (rawTyp ?? "").trim();
   if (!t || t.toLowerCase() === "styrelation") return "Styv";
   return t;
+}
+
+function normalizeRelationRole(rawRole: string | undefined): string {
+  const r = (rawRole ?? "").trim();
+  if (!r || r.toLowerCase() === "barn") return "Dotter";
+  return r;
 }
 
 function normalizeEvent(rawEv: EventItem): EventItem {
@@ -150,6 +198,7 @@ function normalizeEvent(rawEv: EventItem): EventItem {
     ...rawEv,
     typ: selectVal === "Övrigt" ? (egen.trim() ? egen.trim() : "Övrigt") : selectVal,
     egenTyp: egen,
+    ovrigtInfo: cleanFieldText(rawEv.ovrigtInfo),
     franDatum: fran,
     tillDatum: till,
     datum: fran || till || cleanFieldText(rawEv.datum),
@@ -158,6 +207,8 @@ function normalizeEvent(rawEv: EventItem): EventItem {
     kallaVal: rawEv.kallaVal ?? "",
     dokument: cleanFieldText(rawEv.dokument),
     dokumentFil: rawEv.dokumentFil ?? null,
+    personKoppling: cleanFieldText(rawEv.personKoppling),
+    personKopplingId: rawEv.personKopplingId ?? null,
   };
 }
 
@@ -190,6 +241,7 @@ function sortActChronologically(rec: ExtendedAktRecord): ExtendedAktRecord {
 
   const normalizedRelations = (rec.relationer ?? []).map((rel) => ({
     ...rel,
+    roll: normalizeRelationRole(rel.roll),
     typ: normalizeRelationType(rel.typ),
     kalla: cleanFieldText(rel.kalla),
     dokument: cleanFieldText(rel.dokument),
@@ -221,16 +273,16 @@ function buildEmptyPersonRecord(nextId: number): ExtendedAktRecord {
   return sortActChronologically({
     id: safeId,
     personId: snCode,
-    fnamn: "Ny",
+    fnamn: "",
     mnamn: "",
-    enamn: "Person",
+    enamn: "",
     tnamn: "",
     flicknamn: "",
     altnamn: "",
     kon: "Okänt",
     levnadsstatus: "Okänt",
     integritet: "Intern",
-    visningsnamn: `Ny Person (${snCode})`,
+    visningsnamn: "",
     tillstand: "Aktiv",
     skapad: stamp,
     andrad: stamp,
@@ -330,7 +382,10 @@ export default function PersonsClient({
     return cleaned;
   }, [initialRecords]);
 
-  const resolveInitialRecord = (list: ExtendedAktRecord[], rawId: string | null | undefined): ExtendedAktRecord | null => {
+  const resolveInitialRecord = (
+    list: ExtendedAktRecord[],
+    rawId: string | null | undefined
+  ): ExtendedAktRecord | null => {
     if (list.length === 0) return null;
     if (rawId) {
       const trimmed = String(rawId).trim();
@@ -339,7 +394,9 @@ export default function PersonsClient({
         const byNum = list.find((r) => Number(r.id) === num);
         if (byNum) return byNum;
       }
-      const bySn = list.find((r) => String(r.personId ?? "").trim().toLowerCase() === trimmed.toLowerCase());
+      const bySn = list.find(
+        (r) => String(r.personId ?? "").trim().toLowerCase() === trimmed.toLowerCase()
+      );
       if (bySn) return bySn;
     }
     return list[0];
@@ -347,7 +404,9 @@ export default function PersonsClient({
 
   const initialMatched = resolveInitialRecord(normalizedInitial, initialId);
   const [records, setRecords] = useState<ExtendedAktRecord[]>(normalizedInitial);
-  const [selectedId, setSelectedId] = useState<number>(initialMatched?.id ?? normalizedInitial[0]?.id ?? 1);
+  const [selectedId, setSelectedId] = useState<number>(
+    initialMatched?.id ?? normalizedInitial[0]?.id ?? 1
+  );
   const [draft, setDraft] = useState<ExtendedAktRecord | null>(
     initialMatched
       ? sortActChronologically(JSON.parse(JSON.stringify(initialMatched)))
@@ -361,6 +420,7 @@ export default function PersonsClient({
       setSelectedId(target.id);
     }
   }, [initialId, records, selectedId]);
+
   const [viewMode, setViewMode] = useState<"edit" | "card">("edit");
   const [saving, setSaving] = useState(false);
   const [hasPendingSave, setHasPendingSave] = useState(false);
@@ -375,12 +435,15 @@ export default function PersonsClient({
   const [editingCluster, setEditingCluster] = useState(false);
   const [newResidentChip, setNewResidentChip] = useState<Record<string, string>>({});
   const [editingResidentId, setEditingResidentId] = useState<string | null>(null);
+
+  const [evLinkSearch, setEvLinkSearch] = useState<Record<string, string>>({});
+  const [evLinkOpenId, setEvLinkOpenId] = useState<string | null>(null);
+
   const [relSearch, setRelSearch] = useState<Record<string, string>>({});
   const [relOpenId, setRelOpenId] = useState<string | null>(null);
-  const [relMenuPos, setRelMenuPos] = useState<{ top: number; left: number; width: number }>({ top: 0, left: 0, width: 300 });
 
   const [srcNamn, setSrcNamn] = useState("");
-  const [srcTyp, setSrcTyp] = useState("Kyrkobok");
+  const [srcTyp, setSrcTyp] = useState<string>("Kyrkobok");
   const [srcRef, setSrcRef] = useState("");
   const [srcDatum, setSrcDatum] = useState(todayStr());
   const [srcFil, setSrcFil] = useState("");
@@ -422,16 +485,19 @@ export default function PersonsClient({
   const searchMatches = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return [];
-    return records.filter((r) => {
-      const full = `${r.fnamn} ${r.mnamn} ${r.enamn} ${r.tnamn} ${r.flicknamn} ${r.visningsnamn}`.toLowerCase();
-      return (
-        full.includes(q) ||
-        r.personId.toLowerCase().includes(q) ||
-        r.tradNamn.toLowerCase().includes(q) ||
-        r.klusterChips.some((c) => c.toLowerCase().includes(q)) ||
-        String(r.id).includes(q)
-      );
-    });
+    return records
+      .filter((r) => {
+        const full =
+          `${r.fnamn} ${r.mnamn} ${r.enamn} ${r.tnamn} ${r.flicknamn} ${r.visningsnamn}`.toLowerCase();
+        return (
+          full.includes(q) ||
+          r.personId.toLowerCase().includes(q) ||
+          r.tradNamn.toLowerCase().includes(q) ||
+          r.klusterChips.some((c) => c.toLowerCase().includes(q)) ||
+          String(r.id).includes(q)
+        );
+      })
+      .slice(0, MAX_DROPDOWN_ITEMS);
   }, [records, search]);
 
   const selectPersonFromSearch = (person: ExtendedAktRecord) => {
@@ -465,7 +531,7 @@ export default function PersonsClient({
       const stamp = nowStamp();
       const display =
         draft.visningsnamn.trim() ||
-        [draft.fnamn, draft.mnamn, draft.enamn].map((s) => s.trim()).filter(Boolean).join(" ") ||
+        buildTreeDisplayName(draft) ||
         `Person #${draft.id}`;
 
       const syncedTodos = syncTodosWithUppdragslista(draft.todos ?? []);
@@ -540,7 +606,10 @@ export default function PersonsClient({
       setStatusMsg(supabaseConfigError() ?? "Supabase saknas");
       return;
     }
-    const { data, error } = await sb.from("potatiskord_personakter").select("data").order("id");
+    const { data, error } = await sb
+      .from("potatiskord_personakter")
+      .select("data")
+      .order("id");
     if (error) {
       setStatusMsg(`Kunde inte läsa: ${error.message}`);
       return;
@@ -661,6 +730,26 @@ export default function PersonsClient({
     reader.readAsDataURL(file);
   };
 
+  const applyIdentityChange = (patch: Partial<ExtendedAktRecord>) => {
+    if (!draft) return;
+    const next: ExtendedAktRecord = {
+      ...draft,
+      ...patch,
+    };
+    if (typeof patch.fnamn === "string") {
+      next.tnamn = patch.fnamn;
+    }
+    if (
+      typeof patch.fnamn === "string" ||
+      typeof patch.enamn === "string" ||
+      typeof patch.tnamn === "string" ||
+      Array.isArray(patch.handelser)
+    ) {
+      next.visningsnamn = buildTreeDisplayName(next);
+    }
+    setDraft(next);
+  };
+
   const addEvent = () => {
     if (!draft) return;
     setDraft({
@@ -671,6 +760,7 @@ export default function PersonsClient({
           id: `ev-${Date.now()}`,
           typ: "Födelse",
           egenTyp: "",
+          ovrigtInfo: "",
           datum: "",
           franDatum: "",
           tillDatum: "",
@@ -680,6 +770,8 @@ export default function PersonsClient({
           kallaVal: "",
           dokument: "",
           dokumentFil: null,
+          personKoppling: "",
+          personKopplingId: null,
           konfidens: "Trolig",
         },
       ],
@@ -787,7 +879,7 @@ export default function PersonsClient({
     const val = newClusterChip.trim();
     setNewClusterChip("");
     setEditingCluster(false);
-    if (!val || draft.klusterChips.includes(val)) return;
+    if (!val || isUnreasonableText(val) || draft.klusterChips.includes(val)) return;
     setDraft({
       ...draft,
       klusterChips: [...draft.klusterChips, val],
@@ -887,6 +979,15 @@ export default function PersonsClient({
     minWidth: 0,
   };
 
+  const cardLabelStyle: React.CSSProperties = {};
+
+  const cardHeadingStyle: React.CSSProperties = {};
+
+  const inlineFieldLabelStyle: React.CSSProperties = {
+    fontSize: "12px",
+    whiteSpace: "nowrap",
+  };
+
   const thickControlStyle: React.CSSProperties = {
     width: "100%",
     minHeight: "38px",
@@ -907,6 +1008,12 @@ export default function PersonsClient({
     minWidth: 0,
   };
 
+  const itemDividerStyle: React.CSSProperties = {
+    border: 0,
+    borderTop: "1px solid #d1d5db",
+    margin: "4px 0",
+  };
+
   const renderDocPicker = (
     currentDoc: string | undefined,
     onSaved: (fileName: string, docObj: StoredDoc | null) => void
@@ -917,7 +1024,7 @@ export default function PersonsClient({
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
-        minHeight: "36px",
+        minHeight: "38px",
         padding: "6px 10px",
         fontSize: "11px",
         cursor: "pointer",
@@ -1098,12 +1205,13 @@ export default function PersonsClient({
             <div
               style={{
                 position: "absolute",
-                top: "38px",
+                top: "34px",
                 left: 0,
                 right: 0,
                 backgroundColor: "#ffffff",
                 border: "1px solid #d1d5db",
-                borderRadius: "6px",
+                borderTop: "none",
+                borderRadius: "0 0 6px 6px",
                 boxShadow: "0 8px 20px rgba(0, 0, 0, 0.12)",
                 zIndex: 40,
                 maxHeight: "240px",
@@ -1153,30 +1261,13 @@ export default function PersonsClient({
             </div>
           )}
         </div>
-
-        <select
-          value={selectedId}
-          onChange={(e) => {
-            const nextId = Number(e.target.value);
-            setSelectedId(nextId);
-            const picked = records.find((r) => r.id === nextId);
-            if (picked) setSearch(getPersonLabel(picked));
-          }}
-          style={{ minWidth: "260px", height: "34px", fontSize: "12px", padding: "0 10px" }}
-        >
-          {records.map((p) => {
-            const label = getPersonLabel(p);
-            return (
-              <option key={p.id} value={p.id}>
-                {cleanSnCode(p.personId, p.id)} · {label}
-              </option>
-            );
-          })}
-        </select>
       </div>
 
       {draft && viewMode === "card" ? (
-        <div className="pa-print-card" style={{ maxWidth: "980px", margin: "20px auto", padding: "0 16px" }}>
+        <div
+          className="pa-print-card"
+          style={{ maxWidth: "980px", margin: "20px auto", padding: "0 16px" }}
+        >
           <section className="pa-section">
             <div className="pa-section-head">
               <div className="pa-section-num">KORT</div>
@@ -1190,67 +1281,73 @@ export default function PersonsClient({
             <div style={cardGridStyle}>
               {draft.fnamn?.trim() ? (
                 <div style={fieldBoxStyle}>
-                  <label>Förnamn</label>
+                  <label style={cardLabelStyle}>Förnamn</label>
                   <div>{draft.fnamn}</div>
                 </div>
               ) : null}
               {draft.mnamn?.trim() ? (
                 <div style={fieldBoxStyle}>
-                  <label>Mellannamn</label>
+                  <label style={cardLabelStyle}>Mellannamn</label>
                   <div>{draft.mnamn}</div>
                 </div>
               ) : null}
               {draft.enamn?.trim() ? (
                 <div style={fieldBoxStyle}>
-                  <label>Efternamn</label>
+                  <label style={cardLabelStyle}>Efternamn</label>
                   <div>{draft.enamn}</div>
                 </div>
               ) : null}
               {draft.tnamn?.trim() ? (
                 <div style={fieldBoxStyle}>
-                  <label>Tilltalsnamn</label>
+                  <label style={cardLabelStyle}>Tilltalsnamn</label>
                   <div>{draft.tnamn}</div>
                 </div>
               ) : null}
               {draft.flicknamn?.trim() ? (
                 <div style={fieldBoxStyle}>
-                  <label>Födelsenamn</label>
+                  <label style={cardLabelStyle}>Födelsenamn</label>
                   <div>{draft.flicknamn}</div>
                 </div>
               ) : null}
               {draft.altnamn?.trim() ? (
                 <div style={fieldBoxStyle}>
-                  <label>Alternativa stavningar</label>
+                  <label style={cardLabelStyle}>Alternativa stavningar</label>
                   <div>{draft.altnamn}</div>
                 </div>
               ) : null}
               {draft.kon && draft.kon !== "Okänt" ? (
                 <div style={fieldBoxStyle}>
-                  <label>Kön</label>
+                  <label style={cardLabelStyle}>Kön</label>
                   <div>{draft.kon}</div>
                 </div>
               ) : null}
               {draft.levnadsstatus && draft.levnadsstatus !== "Okänt" ? (
                 <div style={fieldBoxStyle}>
-                  <label>Levnadsstatus</label>
+                  <label style={cardLabelStyle}>Levnadsstatus</label>
                   <div>{draft.levnadsstatus}</div>
                 </div>
               ) : null}
               {draft.integritet?.trim() ? (
                 <div style={fieldBoxStyle}>
-                  <label>Integritet</label>
+                  <label style={cardLabelStyle}>Integritet</label>
                   <div>{draft.integritet}</div>
+                </div>
+              ) : null}
+              {draft.visningsnamn?.trim() ? (
+                <div style={fieldBoxStyle}>
+                  <label style={cardLabelStyle}>Visas i trädet</label>
+                  <div>{draft.visningsnamn}</div>
                 </div>
               ) : null}
               {cleanCardTree ? (
                 <div style={fieldBoxStyle}>
-                  <label>Träd</label>
+                  <label style={cardLabelStyle}>Träd</label>
                   <div>{cleanCardTree}</div>
                 </div>
               ) : null}
               {draft.identitetKalla?.trim() || draft.identitetDokument?.trim() ? (
                 <div style={fieldBoxStyle}>
-                  <label>Källa / dokument (Identitet)</label>
+                  <label style={cardLabelStyle}>Källa / dokument (Identitet)</label>
                   <div>
                     {[
                       draft.identitetKalla?.trim() ? `Källa: ${draft.identitetKalla.trim()}` : "",
@@ -1265,7 +1362,7 @@ export default function PersonsClient({
               ) : null}
               {hasDnaData ? (
                 <div style={fieldBoxStyle}>
-                  <label>DNA</label>
+                  <label style={cardLabelStyle}>DNA</label>
                   <div>
                     {[
                       draft.testTyp?.trim() || "",
@@ -1276,7 +1373,6 @@ export default function PersonsClient({
                         ? `${draft.delatCm} cM`
                         : "",
                       draft.haplogrupp?.trim() ? `Haplo: ${draft.haplogrupp.trim()}` : "",
-                      "",
                     ]
                       .filter(Boolean)
                       .join(" · ")}
@@ -1286,109 +1382,143 @@ export default function PersonsClient({
             </div>
 
             {draft.dnaAnteckning?.trim() ? (
-              <div style={{ marginTop: "16px" }}>
-                <h3 className="pa-panel-title">DNA-anteckning</h3>
+              <div style={{ marginTop: "18px" }}>
+                <h3 className="pa-panel-title" style={cardHeadingStyle}>
+                  DNA-anteckning
+                </h3>
                 <p style={{ whiteSpace: "pre-wrap" }}>{draft.dnaAnteckning}</p>
               </div>
             ) : null}
 
             {draft.handelser.length > 0 && (
-              <div style={{ marginTop: "16px" }}>
-                <h3 className="pa-panel-title">Livshändelser</h3>
-                <ul className="pa-log">
-                  {draft.handelser.map((ev) => {
+              <div style={{ marginTop: "18px" }}>
+                <h3 className="pa-panel-title" style={cardHeadingStyle}>
+                  Livshändelser
+                </h3>
+                <div style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "8px" }}>
+                  {draft.handelser.map((ev, idx) => {
                     const span =
                       ev.franDatum || ev.tillDatum
                         ? [ev.franDatum, ev.tillDatum].filter(Boolean).join(" – ")
                         : ev.datum;
                     return (
-                      <li key={ev.id}>
-                        <b>{ev.typ || "Händelse"}:</b>{" "}
-                        {[
-                          span,
-                          ev.datumtyp,
-                          ev.ort,
-                          ev.konfidens,
-                          ev.kalla ? `Källa: ${ev.kalla}` : "",
-                          ev.dokument ? `Doc: ${ev.dokument}` : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </li>
+                      <React.Fragment key={ev.id}>
+                        {idx > 0 && <hr style={itemDividerStyle} />}
+                        <div>
+                          <div>{ev.typ || "Händelse"}</div>
+                          <div>
+                            {[
+                              span,
+                              ev.datumtyp,
+                              ev.ort,
+                              ev.personKoppling ? `Person: ${ev.personKoppling}` : "",
+                              ev.ovrigtInfo ? `Övrigt: ${ev.ovrigtInfo}` : "",
+                              ev.konfidens,
+                              ev.kalla ? `Källa: ${ev.kalla}` : "",
+                              ev.dokument ? `Doc: ${ev.dokument}` : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </div>
+                        </div>
+                      </React.Fragment>
                     );
                   })}
-                </ul>
+                </div>
               </div>
             )}
 
             {draft.bostader.length > 0 && (
-              <div style={{ marginTop: "16px" }}>
-                <h3 className="pa-panel-title">Bostadshistorik</h3>
-                <ul className="pa-log">
+              <div style={{ marginTop: "18px" }}>
+                <h3 className="pa-panel-title" style={cardHeadingStyle}>
+                  Bostadshistorik
+                </h3>
+                <div style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "8px" }}>
                   {draft.bostader.map((b, idx) => {
                     const years = [b.franAr?.trim(), b.tillAr?.trim()].filter(Boolean).join("–");
-                    const title = years ? `${years}` : `Bostad ${String(idx + 1).padStart(2, "0")}`;
+                    const title = years
+                      ? `${years}`
+                      : `Bostad ${String(idx + 1).padStart(2, "0")}`;
                     return (
-                      <li key={b.id}>
-                        <b>{title}:</b>{" "}
-                        {[
-                          b.adress,
-                          b.ort,
-                          b.forsamling,
-                          b.lan,
-                          b.koordinater,
-                          b.medboende.length > 0 ? `Medboende: ${b.medboende.join(", ")}` : "",
-                          b.kalla ? `Källa: ${b.kalla}` : "",
-                          b.dokument ? `Doc: ${b.dokument}` : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </li>
+                      <React.Fragment key={b.id}>
+                        {idx > 0 && <hr style={itemDividerStyle} />}
+                        <div>
+                          <div>{title}</div>
+                          <div>
+                            {[
+                              b.adress,
+                              b.ort,
+                              b.forsamling,
+                              b.lan,
+                              b.koordinater,
+                              b.medboende.length > 0 ? `Medboende: ${b.medboende.join(", ")}` : "",
+                              b.kalla ? `Källa: ${b.kalla}` : "",
+                              b.dokument ? `Doc: ${b.dokument}` : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </div>
+                        </div>
+                      </React.Fragment>
                     );
                   })}
-                </ul>
+                </div>
               </div>
             )}
 
             {draft.kallor.length > 0 && (
-              <div style={{ marginTop: "16px" }}>
-                <h3 className="pa-panel-title">Källor</h3>
-                <ul className="pa-log">
-                  {draft.kallor.map((src) => (
-                    <li key={src.id}>
-                      <b>{src.namn}</b>{" "}
-                      {[
-                        src.typ,
-                        src.referens !== "—" ? src.referens : "",
-                        src.dokument !== "— ingen fil" ? src.dokument : "",
-                        src.atkomst,
-                        src.citat ? `Citat: ${src.citat}` : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </li>
+              <div style={{ marginTop: "18px" }}>
+                <h3 className="pa-panel-title" style={cardHeadingStyle}>
+                  Källor
+                </h3>
+                <div style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "8px" }}>
+                  {draft.kallor.map((src, idx) => (
+                    <React.Fragment key={src.id}>
+                      {idx > 0 && <hr style={itemDividerStyle} />}
+                      <div>
+                        <div>{src.namn}</div>
+                        <div>
+                          {[
+                            src.typ,
+                            src.referens !== "—" ? src.referens : "",
+                            src.dokument !== "— ingen fil" ? src.dokument : "",
+                            src.atkomst,
+                            src.citat ? `Citat: ${src.citat}` : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </div>
+                      </div>
+                    </React.Fragment>
                   ))}
-                </ul>
+                </div>
               </div>
             )}
 
             {(draft.todos ?? []).length > 0 && (
-              <div style={{ marginTop: "16px" }}>
-                <h3 className="pa-panel-title">Todo &amp; Uppdrag</h3>
-                <ul className="pa-log">
-                  {(draft.todos ?? []).map((t) => (
-                    <li key={t.id}>
-                      {t.done ? "[Klar] " : "[Pågår] "}
-                      <span>{t.text}</span>
-                    </li>
+              <div style={{ marginTop: "18px" }}>
+                <h3 className="pa-panel-title" style={cardHeadingStyle}>
+                  Todo &amp; Uppdrag
+                </h3>
+                <div style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "8px" }}>
+                  {(draft.todos ?? []).map((t, idx) => (
+                    <React.Fragment key={t.id}>
+                      {idx > 0 && <hr style={itemDividerStyle} />}
+                      <div>
+                        <div>{t.done ? "[Klar]" : "[Pågår]"}</div>
+                        <div>{t.text}</div>
+                      </div>
+                    </React.Fragment>
                   ))}
-                </ul>
+                </div>
               </div>
             )}
 
             {draft.forskningsanteckningar?.trim() && (
-              <div style={{ marginTop: "16px" }}>
-                <h3 className="pa-panel-title">Forskningsanteckningar</h3>
+              <div style={{ marginTop: "18px" }}>
+                <h3 className="pa-panel-title" style={cardHeadingStyle}>
+                  Forskningsanteckningar
+                </h3>
                 <p style={{ whiteSpace: "pre-wrap" }}>{draft.forskningsanteckningar}</p>
               </div>
             )}
@@ -1408,7 +1538,7 @@ export default function PersonsClient({
 
               <div style={cardGridStyle}>
                 <div style={fieldBoxStyle}>
-                  <label htmlFor="fnamn">
+                  <label htmlFor="fnamn" style={cardLabelStyle}>
                     Förnamn <span className="pa-req">•</span>
                   </label>
                   <input
@@ -1416,21 +1546,23 @@ export default function PersonsClient({
                     style={thickControlStyle}
                     type="text"
                     value={draft.fnamn}
-                    onChange={(e) => setDraft({ ...draft, fnamn: e.target.value })}
+                    onChange={(e) => applyIdentityChange({ fnamn: e.target.value })}
                   />
                 </div>
                 <div style={fieldBoxStyle}>
-                  <label htmlFor="mnamn">Mellannamn</label>
+                  <label htmlFor="mnamn" style={cardLabelStyle}>
+                    Mellannamn
+                  </label>
                   <input
                     id="mnamn"
                     style={thickControlStyle}
                     type="text"
                     value={draft.mnamn}
-                    onChange={(e) => setDraft({ ...draft, mnamn: e.target.value })}
+                    onChange={(e) => applyIdentityChange({ mnamn: e.target.value })}
                   />
                 </div>
                 <div style={fieldBoxStyle}>
-                  <label htmlFor="enamn">
+                  <label htmlFor="enamn" style={cardLabelStyle}>
                     Efternamn <span className="pa-req">•</span>
                   </label>
                   <input
@@ -1438,22 +1570,26 @@ export default function PersonsClient({
                     style={thickControlStyle}
                     type="text"
                     value={draft.enamn}
-                    onChange={(e) => setDraft({ ...draft, enamn: e.target.value })}
+                    onChange={(e) => applyIdentityChange({ enamn: e.target.value })}
                   />
                 </div>
                 <div style={fieldBoxStyle}>
-                  <label htmlFor="tnamn">Tilltalsnamn</label>
+                  <label htmlFor="tnamn" style={cardLabelStyle}>
+                    Tilltalsnamn
+                  </label>
                   <input
                     id="tnamn"
                     style={thickControlStyle}
                     type="text"
                     value={draft.tnamn}
-                    onChange={(e) => setDraft({ ...draft, tnamn: e.target.value })}
+                    onChange={(e) => applyIdentityChange({ tnamn: e.target.value })}
                   />
                 </div>
 
                 <div style={fieldBoxStyle}>
-                  <label htmlFor="fodelsenamn">Födelsenamn</label>
+                  <label htmlFor="fodelsenamn" style={cardLabelStyle}>
+                    Födelsenamn
+                  </label>
                   <input
                     id="fodelsenamn"
                     style={thickControlStyle}
@@ -1463,7 +1599,9 @@ export default function PersonsClient({
                   />
                 </div>
                 <div style={fieldBoxStyle}>
-                  <label htmlFor="altnamn">Alternativa stavningar</label>
+                  <label htmlFor="altnamn" style={cardLabelStyle}>
+                    Alternativa stavningar
+                  </label>
                   <input
                     id="altnamn"
                     style={thickControlStyle}
@@ -1474,7 +1612,9 @@ export default function PersonsClient({
                   <div className="pa-hint">Separera med semikolon.</div>
                 </div>
                 <div style={fieldBoxStyle}>
-                  <label htmlFor="kon">Kön</label>
+                  <label htmlFor="kon" style={cardLabelStyle}>
+                    Kön
+                  </label>
                   <select
                     id="kon"
                     style={thickControlStyle}
@@ -1488,7 +1628,9 @@ export default function PersonsClient({
                   </select>
                 </div>
                 <div style={fieldBoxStyle}>
-                  <label htmlFor="levstatus">Levnadsstatus</label>
+                  <label htmlFor="levstatus" style={cardLabelStyle}>
+                    Levnadsstatus
+                  </label>
                   <select
                     id="levstatus"
                     style={thickControlStyle}
@@ -1502,7 +1644,9 @@ export default function PersonsClient({
                 </div>
 
                 <div style={fieldBoxStyle}>
-                  <label htmlFor="integritet">Integritet</label>
+                  <label htmlFor="integritet" style={cardLabelStyle}>
+                    Integritet
+                  </label>
                   <select
                     id="integritet"
                     style={thickControlStyle}
@@ -1515,17 +1659,21 @@ export default function PersonsClient({
                   </select>
                 </div>
                 <div style={fieldBoxStyle}>
-                  <label htmlFor="visningsnamn">Visas i träd som</label>
+                  <label htmlFor="visningsnamn" style={cardLabelStyle}>
+                    Visas i trädet
+                  </label>
                   <input
                     id="visningsnamn"
                     style={thickControlStyle}
                     type="text"
                     value={draft.visningsnamn}
-                    onChange={(e) => setDraft({ ...draft, visningsnamn: e.target.value })}
+                    onChange={(e) => applyIdentityChange({ visningsnamn: e.target.value })}
                   />
                 </div>
                 <div style={fieldBoxStyle}>
-                  <label htmlFor="personid">SN-nummer / Person-ID</label>
+                  <label htmlFor="personid" style={cardLabelStyle}>
+                    SN-nummer / Person-ID
+                  </label>
                   <input
                     id="personid"
                     className="pa-mono"
@@ -1533,10 +1681,13 @@ export default function PersonsClient({
                     type="text"
                     value={cleanSnCode(draft.personId, draft.id)}
                     readOnly
+                    disabled
                   />
                 </div>
                 <div style={fieldBoxStyle}>
-                  <label htmlFor="id-kalla">Källa / dokument (Identitet)</label>
+                  <label htmlFor="id-kalla" style={cardLabelStyle}>
+                    Källa / dokument (Identitet)
+                  </label>
                   <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
                     <input
                       id="id-kalla"
@@ -1545,7 +1696,9 @@ export default function PersonsClient({
                       autoComplete="off"
                       value={draft.identitetKalla ?? ""}
                       placeholder="Källa för identitet"
-                      onChange={(e) => setDraft({ ...draft, identitetKalla: e.target.value })}
+                      onChange={(e) =>
+                        setDraft({ ...draft, identitetKalla: e.target.value })
+                      }
                     />
                     <input
                       ref={idFileInputRef}
@@ -1568,7 +1721,9 @@ export default function PersonsClient({
                       style={{ height: "38px", fontSize: "11px", whiteSpace: "nowrap" }}
                       onClick={() => idFileInputRef.current?.click()}
                     >
-                      {draft.identitetDokument ? `Doc: ${draft.identitetDokument}` : "+ Dokument"}
+                      {draft.identitetDokument
+                        ? `Doc: ${draft.identitetDokument}`
+                        : "+ Dokument"}
                     </button>
                   </div>
                 </div>
@@ -1581,469 +1736,696 @@ export default function PersonsClient({
                 <h2 className="pa-section-title">Livshändelser</h2>
               </div>
               <p className="pa-section-desc">
-                Välj typ i rullistan (eller Övrigt för egen rad) och ange datum (ÅÅÅÅ-MM-DD eller ÅÅÅÅ). Sorteras automatiskt i datumordning.
+                Välj typ i rullistan (eller Övrigt för egen typ) och ange datum (ÅÅÅÅ-MM-DD eller ÅÅÅÅ). Sorteras automatiskt i datumordning.
               </p>
 
-              <div className="pa-table-wrap">
-                <table className="pa-table">
-                  <thead>
-                    <tr>
-                      <th>Typ</th>
-                      <th>Datum</th>
-                      <th>Till</th>
-                      <th>Ort / församling</th>
-                      <th>Källa</th>
-                      <th>Dokument</th>
-                      <th>Konfidens</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {draft.handelser.map((ev) => {
-                      const isPreset = (PRESET_EVENT_TYPES as readonly string[]).includes(ev.typ);
-                      const isOther =
-                        ev.typ === "Övrigt" ||
-                        Boolean(ev.egenTyp && ev.egenTyp.trim().length > 0) ||
-                        !isPreset;
-                      const dropdownValue = isOther ? "Övrigt" : ev.typ;
-                      const customTextValue = ev.egenTyp ?? (!isPreset ? ev.typ : "");
-                      const matchedSource = draft.kallor.some((k) => k.namn === ev.kalla);
-                      const sourceSelectVal =
-                        ev.kallaVal === "__custom__"
-                          ? "__custom__"
-                          : matchedSource
-                          ? ev.kalla
-                          : ev.kalla
-                          ? "__custom__"
-                          : "";
+              <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+                {draft.handelser.map((ev, evIdx) => {
+                  const isPreset = (PRESET_EVENT_TYPES as readonly string[]).includes(ev.typ);
+                  const isOther =
+                    ev.typ === "Övrigt" ||
+                    Boolean(ev.egenTyp && ev.egenTyp.trim().length > 0) ||
+                    !isPreset;
+                  const dropdownValue = isOther ? "Övrigt" : ev.typ;
+                  const customTextValue = ev.egenTyp ?? (!isPreset ? ev.typ : "");
+                  const matchedSource = draft.kallor.some((k) => k.namn === ev.kalla);
+                  const sourceSelectVal =
+                    ev.kallaVal === "__custom__"
+                      ? "__custom__"
+                      : matchedSource
+                      ? ev.kalla
+                      : ev.kalla
+                      ? "__custom__"
+                      : "";
 
-                      return (
-                        <React.Fragment key={ev.id}>
-                          <tr>
-                            <td>
-                              <select
-                                style={thickControlStyle}
-                                value={dropdownValue}
-                                onChange={(e) => {
-                                  const nextVal = e.target.value;
-                                  setDraft({
-                                    ...draft,
-                                    handelser: draft.handelser.map((x) =>
-                                      x.id === ev.id
-                                        ? {
-                                            ...x,
-                                            typ:
-                                              nextVal === "Övrigt"
-                                                ? customTextValue.trim() || "Övrigt"
-                                                : nextVal,
-                                            egenTyp: nextVal === "Övrigt" ? customTextValue : "",
-                                          }
-                                        : x
-                                    ),
-                                  });
-                                }}
-                              >
-                                {PRESET_EVENT_TYPES.map((t) => (
-                                  <option key={t} value={t}>
-                                    {t}
-                                  </option>
-                                ))}
-                                <option value="Övrigt">Övrigt</option>
-                              </select>
-                            </td>
-                            <td>
-                              <input
-                                className="pa-mono"
-                                style={thickControlStyle}
-                                type="text"
-                                autoComplete="off"
-                                value={ev.franDatum ?? ev.datum ?? ""}
-                                placeholder="ÅÅÅÅ-MM-DD"
-                                onChange={(e) =>
-                                  setDraft({
-                                    ...draft,
-                                    handelser: draft.handelser.map((x) =>
-                                      x.id === ev.id
-                                        ? {
-                                            ...x,
-                                            franDatum: e.target.value,
-                                            datum: e.target.value,
-                                          }
-                                        : x
-                                    ),
-                                  })
-                                }
-                              />
-                            </td>
-                            <td>
-                              <input
-                                type="text"
-                                style={thickControlStyle}
-                                autoComplete="off"
-                                value={ev.tillDatum ?? ""}
-                                placeholder="ÅÅÅÅ-MM-DD"
-                                onChange={(e) =>
-                                  setDraft({
-                                    ...draft,
-                                    handelser: draft.handelser.map((x) =>
-                                      x.id === ev.id ? { ...x, tillDatum: e.target.value } : x
-                                    ),
-                                  })
-                                }
-                              />
-                            </td>
-                            <td>
-                              <select
-                                style={thickControlStyle}
-                                value={ev.datumtyp}
-                                onChange={(e) =>
-                                  setDraft({
-                                    ...draft,
-                                    handelser: draft.handelser.map((x) =>
-                                      x.id === ev.id ? { ...x, datumtyp: e.target.value } : x
-                                    ),
-                                  })
-                                }
-                              >
-                                <option>Exakt</option>
-                                <option>Cirka</option>
-                                <option>Före</option>
-                                <option>Efter</option>
-                              </select>
-                            </td>
-                            <td>
-                              <input
-                                style={thickControlStyle}
-                                type="text"
-                                autoComplete="off"
-                                value={ev.ort}
-                                onChange={(e) =>
-                                  setDraft({
-                                    ...draft,
-                                    handelser: draft.handelser.map((x) =>
-                                      x.id === ev.id ? { ...x, ort: e.target.value } : x
-                                    ),
-                                  })
-                                }
-                              />
-                            </td>
-                            <td>
-                              <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                                <select
-                                  style={thickControlStyle}
-                                  value={sourceSelectVal}
-                                  onChange={(e) => {
-                                    const picked = e.target.value;
-                                    setDraft({
-                                      ...draft,
-                                      handelser: draft.handelser.map((x) =>
-                                        x.id === ev.id
-                                          ? {
-                                              ...x,
-                                              kallaVal: picked,
-                                              kalla: picked === "__custom__" ? "" : picked,
-                                            }
-                                          : x
-                                      ),
-                                    });
-                                  }}
-                                >
-                                  <option value="">Ingen källa vald</option>
-                                  {draft.kallor.map((k) => (
-                                    <option key={k.id} value={k.namn}>
-                                      {k.namn}
-                                    </option>
-                                  ))}
-                                  <option value="__custom__">Skriv egen källa…</option>
-                                </select>
-                                {sourceSelectVal === "__custom__" && (
-                                  <input
+                  const linkCandidates = records.filter((r) => r.id !== draft.id);
+                  const rawLinkQuery = evLinkSearch[ev.id] ?? ev.personKoppling ?? "";
+                  const linkQ = rawLinkQuery.trim().toLowerCase();
+                  const filteredLinkCandidates = (
+                    linkQ
+                      ? linkCandidates.filter((r) => {
+                          const lbl = getPersonLabel(r).toLowerCase();
+                          const sn = cleanSnCode(r.personId, r.id).toLowerCase();
+                          return lbl.includes(linkQ) || sn.includes(linkQ);
+                        })
+                      : linkCandidates
+                  ).slice(0, MAX_DROPDOWN_ITEMS);
+                  const isLinkOpen = evLinkOpenId === ev.id;
+
+                  return (
+                    <React.Fragment key={ev.id}>
+                      {evIdx > 0 && <hr style={itemDividerStyle} />}
+                      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                        <div className="pa-table-wrap">
+                          <table className="pa-table">
+                            <thead>
+                              <tr>
+                                <th>Typ</th>
+                                <th>Datum</th>
+                                <th>Till</th>
+                                <th>Datumtyp</th>
+                                <th>Källa</th>
+                                <th>Dokument</th>
+                                <th>Konfidens</th>
+                                <th />
+                              </tr>
+                            </thead>
+                            <tbody>
+                              <tr>
+                                <td style={{ borderBottom: "none" }}>
+                                  <select
                                     style={thickControlStyle}
-                                    type="text"
-                                    autoComplete="off"
-                                    value={ev.kalla}
-                                    placeholder="Skriv källa..."
-                                    onChange={(e) =>
-                                      setDraft({
-                                        ...draft,
-                                        handelser: draft.handelser.map((x) =>
-                                          x.id === ev.id
-                                            ? { ...x, kalla: e.target.value }
-                                            : x
-                                        ),
-                                      })
-                                    }
-                                  />
-                                )}
-                              </div>
-                            </td>
-                            <td>
-                              {renderDocPicker(ev.dokument, (fileName, docObj) =>
-                                setDraft({
-                                  ...draft,
-                                  handelser: draft.handelser.map((x) =>
-                                    x.id === ev.id
-                                      ? { ...x, dokument: fileName, dokumentFil: docObj }
-                                      : x
-                                  ),
-                                })
-                              )}
-                            </td>
-                            <td>
-                              <select
-                                style={thickControlStyle}
-                                value={ev.konfidens}
-                                onChange={(e) =>
-                                  setDraft({
-                                    ...draft,
-                                    handelser: draft.handelser.map((x) =>
-                                      x.id === ev.id ? { ...x, konfidens: e.target.value } : x
-                                    ),
-                                  })
-                                }
-                              >
-                                <option>Säker</option>
-                                <option>Trolig</option>
-                                <option>Möjlig</option>
-                              </select>
-                            </td>
-                            <td>
-                              <button
-                                type="button"
-                                className="pa-btn-ghost"
-                                onClick={() =>
-                                  setDraft({
-                                    ...draft,
-                                    handelser: draft.handelser.filter((x) => x.id !== ev.id),
-                                  })
-                                }
-                              >
-                                ×
-                              </button>
-                            </td>
-                          </tr>
-                          {isOther && (
-                            <tr>
-                              <td colSpan={8}>
-                                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                                  <span style={{ fontSize: "12px", fontWeight: 600 }}>
-                                    Egen händelsetyp:
-                                  </span>
-                                  <input
-                                    style={{ ...thickControlStyle, maxWidth: "360px" }}
-                                    type="text"
-                                    autoComplete="off"
-                                    value={customTextValue}
-                                    placeholder="Ange egen händelsetyp..."
+                                    value={dropdownValue}
                                     onChange={(e) => {
-                                      const customVal = e.target.value;
+                                      const nextVal = e.target.value;
                                       setDraft({
                                         ...draft,
                                         handelser: draft.handelser.map((x) =>
                                           x.id === ev.id
                                             ? {
                                                 ...x,
-                                                egenTyp: customVal,
-                                                typ: customVal.trim() || "Övrigt",
+                                                typ:
+                                                  nextVal === "Övrigt"
+                                                    ? customTextValue.trim() || "Övrigt"
+                                                    : nextVal,
+                                                egenTyp:
+                                                  nextVal === "Övrigt" ? customTextValue : "",
                                               }
                                             : x
                                         ),
                                       });
                                     }}
+                                  >
+                                    {PRESET_EVENT_TYPES.map((t) => (
+                                      <option key={t} value={t}>
+                                        {t}
+                                      </option>
+                                    ))}
+                                    <option value="Övrigt">Övrigt</option>
+                                  </select>
+                                </td>
+                                <td style={{ borderBottom: "none" }}>
+                                  <input
+                                    className="pa-mono"
+                                    style={thickControlStyle}
+                                    type="text"
+                                    autoComplete="off"
+                                    value={ev.franDatum ?? ev.datum ?? ""}
+                                    placeholder="ÅÅÅÅ-MM-DD"
+                                    onChange={(e) => {
+                                      const nextFran = e.target.value;
+                                      setDraft((prev) => {
+                                        if (!prev) return prev;
+                                        const nextHandelser = prev.handelser.map((x) =>
+                                          x.id === ev.id
+                                            ? {
+                                                ...x,
+                                                franDatum: nextFran,
+                                                datum: nextFran,
+                                              }
+                                            : x
+                                        );
+                                        return {
+                                          ...prev,
+                                          handelser: nextHandelser,
+                                          visningsnamn: buildTreeDisplayName({
+                                            ...prev,
+                                            handelser: nextHandelser,
+                                          }),
+                                        };
+                                      });
+                                    }}
                                   />
+                                </td>
+                                <td style={{ borderBottom: "none" }}>
+                                  <input
+                                    type="text"
+                                    style={thickControlStyle}
+                                    autoComplete="off"
+                                    value={ev.tillDatum ?? ""}
+                                    placeholder="ÅÅÅÅ-MM-DD"
+                                    onChange={(e) =>
+                                      setDraft({
+                                        ...draft,
+                                        handelser: draft.handelser.map((x) =>
+                                          x.id === ev.id
+                                            ? { ...x, tillDatum: e.target.value }
+                                            : x
+                                        ),
+                                      })
+                                    }
+                                  />
+                                </td>
+                                <td style={{ borderBottom: "none" }}>
+                                  <select
+                                    style={thickControlStyle}
+                                    value={ev.datumtyp}
+                                    onChange={(e) =>
+                                      setDraft({
+                                        ...draft,
+                                        handelser: draft.handelser.map((x) =>
+                                          x.id === ev.id
+                                            ? { ...x, datumtyp: e.target.value }
+                                            : x
+                                        ),
+                                      })
+                                    }
+                                  >
+                                    <option>Exakt</option>
+                                    <option>Cirka</option>
+                                    <option>Före</option>
+                                    <option>Efter</option>
+                                  </select>
+                                </td>
+                                <td style={{ borderBottom: "none" }}>
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      flexDirection: "column",
+                                      gap: "6px",
+                                    }}
+                                  >
+                                    <select
+                                      style={thickControlStyle}
+                                      value={sourceSelectVal}
+                                      onChange={(e) => {
+                                        const picked = e.target.value;
+                                        setDraft({
+                                          ...draft,
+                                          handelser: draft.handelser.map((x) =>
+                                            x.id === ev.id
+                                              ? {
+                                                  ...x,
+                                                  kallaVal: picked,
+                                                  kalla: picked === "__custom__" ? "" : picked,
+                                                }
+                                              : x
+                                          ),
+                                        });
+                                      }}
+                                    >
+                                      <option value="">Ingen källa vald</option>
+                                      {draft.kallor
+                                        .slice(0, MAX_DROPDOWN_ITEMS)
+                                        .map((k) => (
+                                          <option key={k.id} value={k.namn}>
+                                            {k.namn}
+                                          </option>
+                                        ))}
+                                      <option value="__custom__">Skriv egen källa…</option>
+                                    </select>
+                                    {sourceSelectVal === "__custom__" && (
+                                      <input
+                                        style={thickControlStyle}
+                                        type="text"
+                                        autoComplete="off"
+                                        value={ev.kalla}
+                                        placeholder="Skriv källa..."
+                                        onChange={(e) =>
+                                          setDraft({
+                                            ...draft,
+                                            handelser: draft.handelser.map((x) =>
+                                              x.id === ev.id
+                                                ? { ...x, kalla: e.target.value }
+                                                : x
+                                            ),
+                                          })
+                                        }
+                                      />
+                                    )}
+                                  </div>
+                                </td>
+                                <td style={{ borderBottom: "none" }}>
+                                  {renderDocPicker(ev.dokument, (fileName, docObj) =>
+                                    setDraft({
+                                      ...draft,
+                                      handelser: draft.handelser.map((x) =>
+                                        x.id === ev.id
+                                          ? { ...x, dokument: fileName, dokumentFil: docObj }
+                                          : x
+                                      ),
+                                    })
+                                  )}
+                                </td>
+                                <td style={{ borderBottom: "none" }}>
+                                  <select
+                                    style={thickControlStyle}
+                                    value={ev.konfidens}
+                                    onChange={(e) =>
+                                      setDraft({
+                                        ...draft,
+                                        handelser: draft.handelser.map((x) =>
+                                          x.id === ev.id
+                                            ? { ...x, konfidens: e.target.value }
+                                            : x
+                                        ),
+                                      })
+                                    }
+                                  >
+                                    <option>Säker</option>
+                                    <option>Trolig</option>
+                                    <option>Möjlig</option>
+                                  </select>
+                                </td>
+                                <td style={{ borderBottom: "none" }}>
+                                  <button
+                                    type="button"
+                                    className="pa-btn-ghost"
+                                    onClick={() =>
+                                      setDraft({
+                                        ...draft,
+                                        handelser: draft.handelser.filter(
+                                          (x) => x.id !== ev.id
+                                        ),
+                                      })
+                                    }
+                                  >
+                                    ×
+                                  </button>
+                                </td>
+                              </tr>
+                            </tbody>
+                          </table>
+                        </div>
+
+                        <div
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                            gap: "12px",
+                            alignItems: "center",
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "8px",
+                              minWidth: 0,
+                            }}
+                          >
+                            <span style={inlineFieldLabelStyle}>Ort / församling:</span>
+                            <input
+                              style={thickControlStyle}
+                              type="text"
+                              autoComplete="off"
+                              value={ev.ort}
+                              placeholder="Fritext för ort eller församling..."
+                              onChange={(e) =>
+                                setDraft({
+                                  ...draft,
+                                  handelser: draft.handelser.map((x) =>
+                                    x.id === ev.id ? { ...x, ort: e.target.value } : x
+                                  ),
+                                })
+                              }
+                            />
+                          </div>
+
+                          <div
+                            style={{
+                              position: "relative",
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "8px",
+                              minWidth: 0,
+                            }}
+                          >
+                            <span style={inlineFieldLabelStyle}>Koppla person:</span>
+                            <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
+                              <input
+                                style={thickControlStyle}
+                                type="text"
+                                autoComplete="off"
+                                value={rawLinkQuery}
+                                placeholder="Sök personakt eller SN-nummer..."
+                                onFocus={() => setEvLinkOpenId(ev.id)}
+                                onBlur={() => {
+                                  setTimeout(() => {
+                                    setEvLinkOpenId((curr) =>
+                                      curr === ev.id ? null : curr
+                                    );
+                                  }, 150);
+                                }}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setEvLinkSearch((prev) => ({ ...prev, [ev.id]: val }));
+                                  setEvLinkOpenId(ev.id);
+                                  setDraft({
+                                    ...draft,
+                                    handelser: draft.handelser.map((x) =>
+                                      x.id === ev.id
+                                        ? {
+                                            ...x,
+                                            personKoppling: val,
+                                            personKopplingId: val.trim()
+                                              ? x.personKopplingId ?? null
+                                              : null,
+                                          }
+                                        : x
+                                    ),
+                                  });
+                                }}
+                              />
+                              {isLinkOpen && (
+                                <div
+                                  style={{
+                                    position: "absolute",
+                                    top: "38px",
+                                    left: 0,
+                                    right: 0,
+                                    backgroundColor: "#ffffff",
+                                    border: "1px solid #d1d5db",
+                                    borderTop: "none",
+                                    borderRadius: "0 0 6px 6px",
+                                    boxShadow: "0 8px 20px rgba(0,0,0,0.12)",
+                                    zIndex: 30,
+                                    maxHeight: "240px",
+                                    overflowY: "auto",
+                                  }}
+                                >
+                                  {filteredLinkCandidates.length > 0 ? (
+                                    filteredLinkCandidates.map((r) => {
+                                      const lbl = getPersonLabel(r);
+                                      const sn = cleanSnCode(r.personId, r.id);
+                                      const fullLabel = `${lbl} (${sn})`;
+                                      return (
+                                        <button
+                                          key={r.id}
+                                          type="button"
+                                          onMouseDown={(e) => {
+                                            e.preventDefault();
+                                            setDraft({
+                                              ...draft,
+                                              handelser: draft.handelser.map((x) =>
+                                                x.id === ev.id
+                                                  ? {
+                                                      ...x,
+                                                      personKoppling: fullLabel,
+                                                      personKopplingId: r.id,
+                                                    }
+                                                  : x
+                                              ),
+                                            });
+                                            setEvLinkSearch((prev) => ({
+                                              ...prev,
+                                              [ev.id]: fullLabel,
+                                            }));
+                                            setEvLinkOpenId(null);
+                                          }}
+                                          style={{
+                                            display: "flex",
+                                            justifyContent: "space-between",
+                                            alignItems: "center",
+                                            width: "100%",
+                                            padding: "7px 10px",
+                                            border: "none",
+                                            borderBottom: "1px solid #f3f4f6",
+                                            backgroundColor: "#ffffff",
+                                            textAlign: "left",
+                                            cursor: "pointer",
+                                            fontSize: "12px",
+                                          }}
+                                        >
+                                          <span>{lbl}</span>
+                                          <span className="pa-mono pa-muted">{sn}</span>
+                                        </button>
+                                      );
+                                    })
+                                  ) : (
+                                    <div
+                                      style={{
+                                        padding: "8px 10px",
+                                        fontSize: "12px",
+                                        color: "#6b7280",
+                                      }}
+                                    >
+                                      Ingen befintlig personakt matchar
+                                    </div>
+                                  )}
                                 </div>
-                              </td>
-                            </tr>
+                              )}
+                            </div>
+                          </div>
+
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "8px",
+                              minWidth: 0,
+                            }}
+                          >
+                            <span style={inlineFieldLabelStyle}>Övrigt:</span>
+                            <input
+                              style={thickControlStyle}
+                              type="text"
+                              autoComplete="off"
+                              value={ev.ovrigtInfo ?? ""}
+                              placeholder="Extra info..."
+                              onChange={(e) =>
+                                setDraft({
+                                  ...draft,
+                                  handelser: draft.handelser.map((x) =>
+                                    x.id === ev.id
+                                      ? { ...x, ovrigtInfo: e.target.value }
+                                      : x
+                                  ),
+                                })
+                              }
+                            />
+                          </div>
+
+                          {isOther && (
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "8px",
+                                minWidth: 0,
+                              }}
+                            >
+                              <span style={inlineFieldLabelStyle}>Egen typ:</span>
+                              <input
+                                style={thickControlStyle}
+                                type="text"
+                                autoComplete="off"
+                                value={customTextValue}
+                                placeholder="Ange egen händelsetyp..."
+                                onChange={(e) => {
+                                  const customVal = e.target.value;
+                                  setDraft({
+                                    ...draft,
+                                    handelser: draft.handelser.map((x) =>
+                                      x.id === ev.id
+                                        ? {
+                                            ...x,
+                                            egenTyp: customVal,
+                                            typ: customVal.trim() || "Övrigt",
+                                          }
+                                        : x
+                                    ),
+                                  });
+                                }}
+                              />
+                            </div>
                           )}
-                        </React.Fragment>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                        </div>
+                      </div>
+                    </React.Fragment>
+                  );
+                })}
               </div>
 
-              <div className="pa-add-row">
+              <div className="pa-add-row" style={{ marginTop: "16px" }}>
                 <button type="button" className="pa-btn" onClick={addEvent}>
                   + Lägg till livshändelse
                 </button>
               </div>
             </section>
-<section className="pa-section">
+
+            <section className="pa-section">
               <div className="pa-section-head">
                 <div className="pa-section-num">03</div>
                 <h2 className="pa-section-title">Bostadshistorik</h2>
               </div>
-              <p className="pa-section-desc">
-                Adresser, gårdar och platser över tid.
-              </p>
+              <p className="pa-section-desc">Adresser, gårdar och platser över tid.</p>
 
-              <div className="pa-add-row" style={{ marginBottom: "12px" }}>
-                <button type="button" className="pa-btn" onClick={addResidence}>
-                  + Lägg till bostad
-                </button>
-              </div>
-
-              {draft.bostader.map((b, idx) => (
-                <div key={b.id} className="pa-res-card">
-                  <div className="pa-res-head">
-                    <div className="pa-res-title">
-                      BOSTAD {String(idx + 1).padStart(2, "0")} ·{" "}
-                      {[b.franAr, b.tillAr].filter(Boolean).join("–") || "År saknas"}
-                    </div>
-                    <button
-                      type="button"
-                      className="pa-btn-ghost"
-                      onClick={() =>
-                        setDraft({
-                          ...draft,
-                          bostader: draft.bostader.filter((x) => x.id !== b.id),
-                        })
-                      }
+              <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+                {draft.bostader.map((b, idx) => (
+                  <React.Fragment key={b.id}>
+                    {idx > 0 && <hr style={itemDividerStyle} />}
+                    <div
+                      className="pa-res-card"
+                      style={{ marginBottom: 0, padding: "12px 0" }}
                     >
-                      Ta bort bostad
-                    </button>
-                  </div>
-
-                  <div style={cardGridStyle}>
-                    <div style={fieldBoxStyle}>
-                      <label>Från år</label>
-                      <input
-                        className="pa-mono"
-                        style={thickControlStyle}
-                        type="text"
-                        autoComplete="off"
-                        value={b.franAr}
-                        placeholder="ÅÅÅÅ"
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            bostader: draft.bostader.map((x) =>
-                              x.id === b.id ? { ...x, franAr: e.target.value } : x
-                            ),
-                          })
-                        }
-                      />
-                    </div>
-                    <div style={fieldBoxStyle}>
-                      <label>Till år</label>
-                      <input
-                        className="pa-mono"
-                        style={thickControlStyle}
-                        type="text"
-                        autoComplete="off"
-                        value={b.tillAr}
-                        placeholder="ÅÅÅÅ"
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            bostader: draft.bostader.map((x) =>
-                              x.id === b.id ? { ...x, tillAr: e.target.value } : x
-                            ),
-                          })
-                        }
-                      />
-                    </div>
-                    <div style={fieldBoxStyle}>
-                      <label>Adress / gård / torp</label>
-                      <input
-                        style={thickControlStyle}
-                        type="text"
-                        autoComplete="off"
-                        value={b.adress}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            bostader: draft.bostader.map((x) =>
-                              x.id === b.id ? { ...x, adress: e.target.value } : x
-                            ),
-                          })
-                        }
-                      />
-                    </div>
-                    <div style={fieldBoxStyle}>
-                      <label>Ort / by</label>
-                      <input
-                        style={thickControlStyle}
-                        type="text"
-                        autoComplete="off"
-                        value={b.ort}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            bostader: draft.bostader.map((x) =>
-                              x.id === b.id ? { ...x, ort: e.target.value } : x
-                            ),
-                          })
-                        }
-                      />
-                    </div>
-                    <div style={fieldBoxStyle}>
-                      <label>Församling / socken</label>
-                      <input
-                        style={thickControlStyle}
-                        type="text"
-                        autoComplete="off"
-                        value={b.forsamling}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            bostader: draft.bostader.map((x) =>
-                              x.id === b.id ? { ...x, forsamling: e.target.value } : x
-                            ),
-                          })
-                        }
-                      />
-                    </div>
-                    <div style={fieldBoxStyle}>
-                      <label>Län / landskap</label>
-                      <input
-                        style={thickControlStyle}
-                        type="text"
-                        autoComplete="off"
-                        value={b.lan}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            bostader: draft.bostader.map((x) =>
-                              x.id === b.id ? { ...x, lan: e.target.value } : x
-                            ),
-                          })
-                        }
-                      />
-                    </div>
-                    <div style={fieldBoxStyle}>
-                      <label>Källa &amp; dokument</label>
-                      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                        <input
-                          style={{ ...thickControlStyle, flex: 1 }}
-                          type="text"
-                          autoComplete="off"
-                          value={b.kalla}
-                          placeholder="Källa"
-                          onChange={(e) =>
+                      <div className="pa-res-head">
+                        <div className="pa-res-title">
+                          BOSTAD {String(idx + 1).padStart(2, "0")} ·{" "}
+                          {[b.franAr, b.tillAr].filter(Boolean).join("–") || "År saknas"}
+                        </div>
+                        <button
+                          type="button"
+                          className="pa-btn-ghost"
+                          onClick={() =>
                             setDraft({
                               ...draft,
-                              bostader: draft.bostader.map((x) =>
-                                x.id === b.id ? { ...x, kalla: e.target.value } : x
-                              ),
+                              bostader: draft.bostader.filter((x) => x.id !== b.id),
                             })
                           }
-                        />
-                        {renderDocPicker(b.dokument, (fileName, docObj) =>
-                          setDraft({
-                            ...draft,
-                            bostader: draft.bostader.map((x) =>
-                              x.id === b.id
-                                ? { ...x, dokument: fileName, dokumentFil: docObj }
-                                : x
-                            ),
-                          })
-                        )}
+                        >
+                          Ta bort bostad
+                        </button>
                       </div>
-                    </div>
-                    <div style={fieldBoxStyle}>
-                      <label>Medboende</label>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", alignItems: "center" }}>
+
+                      <div style={cardGridStyle}>
+                        <div style={fieldBoxStyle}>
+                          <label style={cardLabelStyle}>Från år</label>
+                          <input
+                            className="pa-mono"
+                            style={thickControlStyle}
+                            type="text"
+                            autoComplete="off"
+                            value={b.franAr}
+                            placeholder="ÅÅÅÅ"
+                            onChange={(e) =>
+                              setDraft({
+                                ...draft,
+                                bostader: draft.bostader.map((x) =>
+                                  x.id === b.id ? { ...x, franAr: e.target.value } : x
+                                ),
+                              })
+                            }
+                          />
+                        </div>
+                        <div style={fieldBoxStyle}>
+                          <label style={cardLabelStyle}>Till år</label>
+                          <input
+                            className="pa-mono"
+                            style={thickControlStyle}
+                            type="text"
+                            autoComplete="off"
+                            value={b.tillAr}
+                            placeholder="ÅÅÅÅ"
+                            onChange={(e) =>
+                              setDraft({
+                                ...draft,
+                                bostader: draft.bostader.map((x) =>
+                                  x.id === b.id ? { ...x, tillAr: e.target.value } : x
+                                ),
+                              })
+                            }
+                          />
+                        </div>
+                        <div style={fieldBoxStyle}>
+                          <label style={cardLabelStyle}>Adress / gård / torp</label>
+                          <input
+                            style={thickControlStyle}
+                            type="text"
+                            autoComplete="off"
+                            value={b.adress}
+                            onChange={(e) =>
+                              setDraft({
+                                ...draft,
+                                bostader: draft.bostader.map((x) =>
+                                  x.id === b.id ? { ...x, adress: e.target.value } : x
+                                ),
+                              })
+                            }
+                          />
+                        </div>
+                        <div style={fieldBoxStyle}>
+                          <label style={cardLabelStyle}>Ort / by</label>
+                          <input
+                            style={thickControlStyle}
+                            type="text"
+                            autoComplete="off"
+                            value={b.ort}
+                            onChange={(e) =>
+                              setDraft({
+                                ...draft,
+                                bostader: draft.bostader.map((x) =>
+                                  x.id === b.id ? { ...x, ort: e.target.value } : x
+                                ),
+                              })
+                            }
+                          />
+                        </div>
+                        <div style={fieldBoxStyle}>
+                          <label style={cardLabelStyle}>Församling / socken</label>
+                          <input
+                            style={thickControlStyle}
+                            type="text"
+                            autoComplete="off"
+                            value={b.forsamling}
+                            onChange={(e) =>
+                              setDraft({
+                                ...draft,
+                                bostader: draft.bostader.map((x) =>
+                                  x.id === b.id ? { ...x, forsamling: e.target.value } : x
+                                ),
+                              })
+                            }
+                          />
+                        </div>
+                        <div style={fieldBoxStyle}>
+                          <label style={cardLabelStyle}>Län / landskap</label>
+                          <input
+                            style={thickControlStyle}
+                            type="text"
+                            autoComplete="off"
+                            value={b.lan}
+                            onChange={(e) =>
+                              setDraft({
+                                ...draft,
+                                bostader: draft.bostader.map((x) =>
+                                  x.id === b.id ? { ...x, lan: e.target.value } : x
+                                ),
+                              })
+                            }
+                          />
+                        </div>
+                        <div style={fieldBoxStyle}>
+                          <label style={cardLabelStyle}>Källa &amp; dokument</label>
+                          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                            <input
+                              style={{ ...thickControlStyle, flex: 1 }}
+                              type="text"
+                              autoComplete="off"
+                              value={b.kalla}
+                              placeholder="Källa"
+                              onChange={(e) =>
+                                setDraft({
+                                  ...draft,
+                                  bostader: draft.bostader.map((x) =>
+                                    x.id === b.id ? { ...x, kalla: e.target.value } : x
+                                  ),
+                                })
+                              }
+                            />
+                            {renderDocPicker(b.dokument, (fileName, docObj) =>
+                              setDraft({
+                                ...draft,
+                                bostader: draft.bostader.map((x) =>
+                                  x.id === b.id
+                                    ? { ...x, dokument: fileName, dokumentFil: docObj }
+                                    : x
+                                ),
+                              })
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          marginTop: "10px",
+                          display: "flex",
+                          flexWrap: "wrap",
+                          gap: "8px",
+                          alignItems: "center",
+                        }}
+                      >
                         {b.medboende.map((m, i) => (
                           <span key={`${b.id}-m-${i}`} className="pa-chip">
                             {m}
@@ -2051,7 +2433,7 @@ export default function PersonsClient({
                         ))}
                         {editingResidentId === b.id ? (
                           <input
-                            style={{ ...thickControlStyle, maxWidth: "160px" }}
+                            style={{ ...thickControlStyle, maxWidth: "180px" }}
                             type="text"
                             autoFocus
                             value={newResidentChip[b.id] ?? ""}
@@ -2074,7 +2456,7 @@ export default function PersonsClient({
                           <button
                             type="button"
                             className="pa-btn"
-                            style={{ height: "32px", fontSize: "11px" }}
+                            style={{ height: "34px", fontSize: "12px" }}
                             onClick={() => setEditingResidentId(b.id)}
                           >
                             + Medboende
@@ -2082,9 +2464,15 @@ export default function PersonsClient({
                         )}
                       </div>
                     </div>
-                  </div>
-                </div>
-              ))}
+                  </React.Fragment>
+                ))}
+              </div>
+
+              <div className="pa-add-row" style={{ marginTop: "16px" }}>
+                <button type="button" className="pa-btn" onClick={addResidence}>
+                  + Lägg till bostad
+                </button>
+              </div>
             </section>
 
             <section className="pa-section">
@@ -2093,7 +2481,7 @@ export default function PersonsClient({
                 <h2 className="pa-section-title">Relationer</h2>
               </div>
               <p className="pa-section-desc">
-                Föräldrar och barn i akten. Syskon hanteras via gemensamma föräldrar.
+                Föräldrar samt dotter och son i akten. Syskon hanteras via gemensamma föräldrar.
               </p>
 
               <div className="pa-table-wrap">
@@ -2109,19 +2497,21 @@ export default function PersonsClient({
                   </thead>
                   <tbody>
                     {draft.relationer.map((rel) => {
-                      const isLegacySibling =
-                        rel.roll === "Syskon" ||
-                        !(ROLE_OPTIONS as readonly string[]).includes(rel.roll);
+                      const isLegacyRole = !(ROLE_OPTIONS as readonly string[]).includes(
+                        rel.roll
+                      );
                       const candidates = records.filter((r) => r.id !== draft.id);
-                      const rawQuery = relSearch[rel.id] ?? "";
+                      const rawQuery = relSearch[rel.id] ?? rel.person ?? "";
                       const q = rawQuery.trim().toLowerCase();
-                      const filtered = q
-                        ? candidates.filter((r) => {
-                            const lbl = getPersonLabel(r).toLowerCase();
-                            const sn = cleanSnCode(r.personId, r.id).toLowerCase();
-                            return lbl.includes(q) || sn.includes(q);
-                          })
-                        : candidates;
+                      const filtered = (
+                        q
+                          ? candidates.filter((r) => {
+                              const lbl = getPersonLabel(r).toLowerCase();
+                              const sn = cleanSnCode(r.personId, r.id).toLowerCase();
+                              return lbl.includes(q) || sn.includes(q);
+                            })
+                          : candidates
+                      ).slice(0, MAX_DROPDOWN_ITEMS);
                       const isOpen = relOpenId === rel.id;
 
                       return (
@@ -2139,7 +2529,7 @@ export default function PersonsClient({
                                 })
                               }
                             >
-                              {isLegacySibling && (
+                              {isLegacyRole && (
                                 <option value={rel.roll}>{rel.roll}</option>
                               )}
                               {ROLE_OPTIONS.map((r) => (
@@ -2150,103 +2540,104 @@ export default function PersonsClient({
                             </select>
                           </td>
                           <td colSpan={2}>
-                            <input
-                              style={thickControlStyle}
-                              type="text"
-                              autoComplete="off"
-                              value={rawQuery}
-                              placeholder="Sök befintlig personakt..."
-                              onFocus={(e) => {
-                                const rect = e.currentTarget.getBoundingClientRect();
-                                setRelMenuPos({
-                                  top: rect.bottom + 4,
-                                  left: rect.left,
-                                  width: Math.max(rect.width, 300),
-                                });
-                                setRelOpenId(rel.id);
-                              }}
-                              onBlur={() => {
-                                setTimeout(() => {
-                                  setRelOpenId((curr) => (curr === rel.id ? null : curr));
-                                }, 150);
-                              }}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                const rect = e.currentTarget.getBoundingClientRect();
-                                setRelMenuPos({
-                                  top: rect.bottom + 4,
-                                  left: rect.left,
-                                  width: Math.max(rect.width, 300),
-                                });
-                                setRelSearch((prev) => ({ ...prev, [rel.id]: val }));
-                                setRelOpenId(rel.id);
-                                if (!val.trim()) {
-                                  setDraft({
-                                    ...draft,
-                                    relationer: draft.relationer.map((x) =>
-                                      x.id === rel.id ? { ...x, person: "", kalla: "" } : x
-                                    ),
-                                  });
-                                }
-                              }}
-                            />
-                            {isOpen && (
-                              <div
-                                style={{
-                                  position: "fixed",
-                                  top: `${relMenuPos.top}px`,
-                                  left: `${relMenuPos.left}px`,
-                                  width: `${relMenuPos.width}px`,
-                                  backgroundColor: "#ffffff",
-                                  border: "1px solid #d1d5db",
-                                  borderRadius: "6px",
-                                  boxShadow: "0 10px 25px rgba(0,0,0,0.16)",
-                                  zIndex: 9999,
-                                }}
-                              >
-                                {filtered.length > 0 ? (
-                                  filtered.map((r) => {
-                                    const lbl = getPersonLabel(r);
-                                    const sn = cleanSnCode(r.personId, r.id);
-                                    return (
-                                      <button
-                                        key={r.id}
-                                        type="button"
-                                        onMouseDown={(e) => {
-                                          e.preventDefault();
-                                          handleLinkExistingPerson(rel.id, String(r.id));
-                                          setRelSearch((prev) => ({
-                                            ...prev,
-                                            [rel.id]: `${lbl} (${sn})`,
-                                          }));
-                                          setRelOpenId(null);
-                                        }}
-                                        style={{
-                                          display: "flex",
-                                          justifyContent: "space-between",
-                                          alignItems: "center",
-                                          width: "100%",
-                                          padding: "7px 10px",
-                                          border: "none",
-                                          borderBottom: "1px solid #f3f4f6",
-                                          backgroundColor: "#ffffff",
-                                          textAlign: "left",
-                                          cursor: "pointer",
-                                          fontSize: "12px",
-                                        }}
-                                      >
-                                        <span>{lbl}</span>
-                                        <span className="pa-mono pa-muted">{sn}</span>
-                                      </button>
+                            <div style={{ position: "relative" }}>
+                              <input
+                                style={thickControlStyle}
+                                type="text"
+                                autoComplete="off"
+                                value={rawQuery}
+                                placeholder="Sök befintlig personakt..."
+                                onFocus={() => setRelOpenId(rel.id)}
+                                onBlur={() => {
+                                  setTimeout(() => {
+                                    setRelOpenId((curr) =>
+                                      curr === rel.id ? null : curr
                                     );
-                                  })
-                                ) : (
-                                  <div style={{ padding: "8px 10px", fontSize: "12px", color: "#6b7280" }}>
-                                    Ingen befintlig personakt matchar
-                                  </div>
-                                )}
-                              </div>
-                            )}
+                                  }, 150);
+                                }}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setRelSearch((prev) => ({ ...prev, [rel.id]: val }));
+                                  setRelOpenId(rel.id);
+                                  if (!val.trim()) {
+                                    setDraft({
+                                      ...draft,
+                                      relationer: draft.relationer.map((x) =>
+                                        x.id === rel.id
+                                          ? { ...x, person: "", kalla: "" }
+                                          : x
+                                      ),
+                                    });
+                                  }
+                                }}
+                              />
+                              {isOpen && (
+                                <div
+                                  style={{
+                                    position: "absolute",
+                                    top: "38px",
+                                    left: 0,
+                                    right: 0,
+                                    backgroundColor: "#ffffff",
+                                    border: "1px solid #d1d5db",
+                                    borderTop: "none",
+                                    borderRadius: "0 0 6px 6px",
+                                    boxShadow: "0 8px 20px rgba(0,0,0,0.12)",
+                                    zIndex: 30,
+                                    maxHeight: "240px",
+                                    overflowY: "auto",
+                                  }}
+                                >
+                                  {filtered.length > 0 ? (
+                                    filtered.map((r) => {
+                                      const lbl = getPersonLabel(r);
+                                      const sn = cleanSnCode(r.personId, r.id);
+                                      return (
+                                        <button
+                                          key={r.id}
+                                          type="button"
+                                          onMouseDown={(e) => {
+                                            e.preventDefault();
+                                            handleLinkExistingPerson(rel.id, String(r.id));
+                                            setRelSearch((prev) => ({
+                                              ...prev,
+                                              [rel.id]: `${lbl} (${sn})`,
+                                            }));
+                                            setRelOpenId(null);
+                                          }}
+                                          style={{
+                                            display: "flex",
+                                            justifyContent: "space-between",
+                                            alignItems: "center",
+                                            width: "100%",
+                                            padding: "7px 10px",
+                                            border: "none",
+                                            borderBottom: "1px solid #f3f4f6",
+                                            backgroundColor: "#ffffff",
+                                            textAlign: "left",
+                                            cursor: "pointer",
+                                            fontSize: "12px",
+                                          }}
+                                        >
+                                          <span>{lbl}</span>
+                                          <span className="pa-mono pa-muted">{sn}</span>
+                                        </button>
+                                      );
+                                    })
+                                  ) : (
+                                    <div
+                                      style={{
+                                        padding: "8px 10px",
+                                        fontSize: "12px",
+                                        color: "#6b7280",
+                                      }}
+                                    >
+                                      Ingen befintlig personakt matchar
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
                           </td>
                           <td>
                             <select
@@ -2335,41 +2726,41 @@ export default function PersonsClient({
 
               <div style={cardGridStyle}>
                 <div style={fieldBoxStyle}>
-                  <label>Källnamn</label>
+                  <label style={cardLabelStyle}>Källnamn</label>
                   <input
                     style={thickControlStyle}
                     type="text"
                     value={srcNamn}
-                    placeholder="T.ex. Födelsebok 1924"
+                    placeholder="T.ex. Födelsebok 1924 / SCB"
                     onChange={(e) => setSrcNamn(e.target.value)}
                   />
                 </div>
                 <div style={fieldBoxStyle}>
-                  <label>Typ</label>
+                  <label style={cardLabelStyle}>Typ</label>
                   <select
                     style={thickControlStyle}
                     value={srcTyp}
                     onChange={(e) => setSrcTyp(e.target.value)}
                   >
-                    <option>Kyrkobok</option>
-                    <option>Folkräkning</option>
-                    <option>DNA-matchning</option>
-                    <option>Bouppteckning</option>
-                    <option>Övrigt</option>
+                    {SOURCE_TYPE_OPTIONS.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div style={fieldBoxStyle}>
-                  <label>Arkiv / sidhänvisning</label>
+                  <label style={cardLabelStyle}>Arkiv / sidhänvisning</label>
                   <input
                     style={thickControlStyle}
                     type="text"
                     value={srcRef}
-                    placeholder="T.ex. AI:12 s. 45"
+                    placeholder="T.ex. AI:12 s. 45 / GID 1234.56"
                     onChange={(e) => setSrcRef(e.target.value)}
                   />
                 </div>
                 <div style={fieldBoxStyle}>
-                  <label>Datum</label>
+                  <label style={cardLabelStyle}>Datum</label>
                   <input
                     className="pa-mono"
                     style={thickControlStyle}
@@ -2380,7 +2771,15 @@ export default function PersonsClient({
                 </div>
               </div>
 
-              <div style={{ display: "flex", gap: "8px", marginTop: "10px", flexWrap: "wrap", alignItems: "center" }}>
+              <div
+                style={{
+                  display: "flex",
+                  gap: "8px",
+                  marginTop: "10px",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                }}
+              >
                 <input
                   ref={srcFileInputRef}
                   type="file"
@@ -2438,7 +2837,7 @@ export default function PersonsClient({
 
               <div style={cardGridStyle}>
                 <div style={fieldBoxStyle}>
-                  <label>Testtyp</label>
+                  <label style={cardLabelStyle}>Testtyp</label>
                   <select
                     style={thickControlStyle}
                     value={draft.testTyp}
@@ -2450,7 +2849,7 @@ export default function PersonsClient({
                   </select>
                 </div>
                 <div style={fieldBoxStyle}>
-                  <label>Kit / ID</label>
+                  <label style={cardLabelStyle}>Kit / ID</label>
                   <input
                     className="pa-mono"
                     style={thickControlStyle}
@@ -2460,7 +2859,7 @@ export default function PersonsClient({
                   />
                 </div>
                 <div style={fieldBoxStyle}>
-                  <label>Delade cM</label>
+                  <label style={cardLabelStyle}>Delade cM</label>
                   <input
                     className="pa-mono"
                     style={thickControlStyle}
@@ -2478,7 +2877,7 @@ export default function PersonsClient({
                   />
                 </div>
                 <div style={fieldBoxStyle}>
-                  <label>Haplogrupp</label>
+                  <label style={cardLabelStyle}>Haplogrupp</label>
                   <input
                     className="pa-mono"
                     style={thickControlStyle}
@@ -2489,24 +2888,39 @@ export default function PersonsClient({
                 </div>
               </div>
 
-              <div style={{ marginTop: "12px", display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
-                {draft.klusterChips.map((chip, i) => (
-                  <span key={`${chip}-${i}`} className="pa-chip">
-                    {chip}
-                    <button
-                      type="button"
-                      style={{ marginLeft: "6px", border: "none", background: "transparent", cursor: "pointer" }}
-                      onClick={() =>
-                        setDraft({
-                          ...draft,
-                          klusterChips: draft.klusterChips.filter((_, idx) => idx !== i),
-                        })
-                      }
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
+              <div
+                style={{
+                  marginTop: "12px",
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "8px",
+                  alignItems: "center",
+                }}
+              >
+                {draft.klusterChips
+                  .filter((chip) => !isUnreasonableText(chip))
+                  .map((chip, i) => (
+                    <span key={`${chip}-${i}`} className="pa-chip">
+                      {chip}
+                      <button
+                        type="button"
+                        style={{
+                          marginLeft: "6px",
+                          border: "none",
+                          background: "transparent",
+                          cursor: "pointer",
+                        }}
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            klusterChips: draft.klusterChips.filter((c) => c !== chip),
+                          })
+                        }
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
                 {editingCluster ? (
                   <input
                     style={{ ...thickControlStyle, maxWidth: "160px" }}
@@ -2536,7 +2950,7 @@ export default function PersonsClient({
               </div>
 
               <div style={{ marginTop: "12px" }}>
-                <label>DNA-anteckning</label>
+                <label style={cardLabelStyle}>DNA-anteckning</label>
                 <textarea
                   style={thickTextareaStyle}
                   value={draft.dnaAnteckning}
@@ -2552,7 +2966,7 @@ export default function PersonsClient({
               </div>
 
               <div style={{ marginBottom: "14px" }}>
-                <label>Forskningsanteckningar</label>
+                <label style={cardLabelStyle}>Forskningsanteckningar</label>
                 <textarea
                   style={thickTextareaStyle}
                   value={draft.forskningsanteckningar}
@@ -2584,7 +2998,10 @@ export default function PersonsClient({
               {(draft.todos ?? []).length > 0 && (
                 <ul className="pa-log">
                   {(draft.todos ?? []).map((t) => (
-                    <li key={t.id} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <li
+                      key={t.id}
+                      style={{ display: "flex", alignItems: "center", gap: "8px" }}
+                    >
                       <input
                         type="checkbox"
                         checked={t.done}
@@ -2596,7 +3013,12 @@ export default function PersonsClient({
                           )
                         }
                       />
-                      <span style={{ textDecoration: t.done ? "line-through" : "none", flex: 1 }}>
+                      <span
+                        style={{
+                          textDecoration: t.done ? "line-through" : "none",
+                          flex: 1,
+                        }}
+                      >
                         {t.text}
                       </span>
                       <button
