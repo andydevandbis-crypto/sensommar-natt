@@ -1544,7 +1544,7 @@ const isHighlighted =
                             color: isVerified ? "#065f46" : "#4b5563",
                           }}
                         >
-                          Född: {birthDisplay}
+                          F: {birthDisplay}
                         </span>
 
                         <button

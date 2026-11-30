@@ -7,6 +7,32 @@ import { getSupabase, supabaseConfigError } from "@/lib/supabaseClient";
 import type { ActivityRow, ClusterRow, OverviewData, PersonRow, ProjectRow, TodoRow } from "@/lib/types";
 
 type FilterMode = "all" | "open" | "high" | "done";
+type MisstankeGrad = "Kan misstänkas" | "Skäligen misstänkt" | "På sannolika skäl misstänkt";
+type AktivtMorfarFalt = "namn" | "beskrivning" | null;
+
+interface MisstanktMorfarPerson {
+  id: string;
+  grad: MisstankeGrad;
+  namn: string;
+  beskrivning: string;
+}
+
+const MORFAR_GRADER: MisstankeGrad[] = [
+  "Kan misstänkas",
+  "Skäligen misstänkt",
+  "På sannolika skäl misstänkt",
+];
+
+const MORFAR_STORAGE_KEY = "potatiskord_misstankt_morfar_lista_v1";
+
+const DEFAULT_MORFARS: MisstanktMorfarPerson[] = [
+  {
+    id: "morfar-1",
+    grad: "Kan misstänkas",
+    namn: "Okänt namn",
+    beskrivning: "Kort beskrivning...",
+  },
+];
 
 const MISSION_TEXT =
   "Uppdrag: Hitta Yvonne Margareta Vibergs fader. Metod: Kartlägg kluster 2 för att se vart grenarna binder ihop släkten. På så sätt så kan vi förhoppningsvis utröna om det finns nära släkt som har kännedom om misstänkt fader.";
@@ -36,6 +62,69 @@ export default function OverviewClient({ initial }: { initial: OverviewData }) {
   const [category, setCategory] = useState<"dna" | "kallor" | "trad" | "personakter" | "ovrigt">("dna");
   const [due, setDue] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(initial.error);
+
+  const [morfars, setMorfars] = useState<MisstanktMorfarPerson[]>(DEFAULT_MORFARS);
+  const [aktivEdit, setAktivEdit] = useState<{ id: string; falt: AktivtMorfarFalt } | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(MORFAR_STORAGE_KEY);
+      if (!saved) return;
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const cleanList: MisstanktMorfarPerson[] = parsed.map((item, index) => ({
+          id: typeof item?.id === "string" && item.id ? item.id : `morfar-${index + 1}`,
+          grad: MORFAR_GRADER.includes(item?.grad) ? item.grad : "Kan misstänkas",
+          namn: typeof item?.namn === "string" ? item.namn : "Okänt namn",
+          beskrivning: typeof item?.beskrivning === "string" ? item.beskrivning : "Kort beskrivning...",
+        }));
+        setMorfars(cleanList);
+      }
+    } catch {
+      // Ignorera lagringsfel
+    }
+  }, []);
+
+  const sparaMorfars = (next: MisstanktMorfarPerson[]) => {
+    setMorfars(next);
+    try {
+      window.localStorage.setItem(MORFAR_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignorera lagringsfel
+    }
+  };
+
+  const laggTillMorfar = () => {
+    const nyId = `morfar-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const nyPerson: MisstanktMorfarPerson = {
+      id: nyId,
+      grad: "Kan misstänkas",
+      namn: "Ny kandidat",
+      beskrivning: "Kort beskrivning...",
+    };
+    sparaMorfars([...morfars, nyPerson]);
+    setAktivEdit({ id: nyId, falt: "namn" });
+  };
+
+  const cyklaGrad = (id: string, nuvarande: MisstankeGrad) => {
+    const idx = MORFAR_GRADER.indexOf(nuvarande);
+    const nasta = MORFAR_GRADER[(idx + 1) % MORFAR_GRADER.length];
+    sparaMorfars(morfars.map((m) => (m.id === id ? { ...m, grad: nasta } : m)));
+  };
+
+  const uppdateraMorfar = <K extends keyof Omit<MisstanktMorfarPerson, "id">>(
+    id: string,
+    falt: K,
+    varde: MisstanktMorfarPerson[K]
+  ) => {
+    sparaMorfars(morfars.map((m) => (m.id === id ? { ...m, [falt]: varde } : m)));
+  };
+
+  const taBortMorfar = (id: string) => {
+    if (morfars.length <= 1) return;
+    sparaMorfars(morfars.filter((m) => m.id !== id));
+    if (aktivEdit?.id === id) setAktivEdit(null);
+  };
 
   useEffect(() => {
     let active = true;
@@ -221,23 +310,117 @@ export default function OverviewClient({ initial }: { initial: OverviewData }) {
             <p className="ov-hero-brief">{MISSION_TEXT}</p>
           </section>
 
-          <div className="ov-stats">
-            <div className="ov-stat">
-              <div className="ov-stat-label">Personakter</div>
-              <div className="ov-stat-value">{personCount}</div>
-              <div className="ov-stat-sub">Aktiva i projektet</div>
+          <section className="ov-section">
+            <div style={{ marginBottom: "8px" }}>
+              <h2
+                role="button"
+                tabIndex={0}
+                onClick={laggTillMorfar}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") laggTillMorfar();
+                }}
+                className="ov-section-title"
+                style={{ margin: 0, cursor: "pointer", display: "inline-block" }}
+              >
+                Misstänkt morfar
+              </h2>
             </div>
-            <div className="ov-stat">
-              <div className="ov-stat-label">Öppna uppdrag</div>
-              <div className="ov-stat-value">{counts.open}</div>
-              <div className="ov-stat-sub">{counts.high} hög prio</div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: "10px" }}>
+              {morfars.map((m) => {
+                const arAktivt = (falt: AktivtMorfarFalt) =>
+                  aktivEdit?.id === m.id && aktivEdit.falt === falt;
+
+                return (
+                  <div
+                    key={m.id}
+                    className="ov-stat"
+                    style={{ display: "flex", flexDirection: "column", gap: "4px", padding: "12px 14px" }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px" }}>
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => cyklaGrad(m.id, m.grad)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") cyklaGrad(m.id, m.grad);
+                        }}
+                        className="ov-stat-label"
+                        style={{ cursor: "pointer" }}
+                      >
+                        {m.grad}
+                      </span>
+
+                      {morfars.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => taBortMorfar(m.id)}
+                          style={{ cursor: "pointer", background: "none", border: "none", padding: 0, fontSize: "13px", lineHeight: 1 }}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+
+                    <div>
+                      {arAktivt("namn") ? (
+                        <input
+                          type="text"
+                          autoFocus
+                          value={m.namn}
+                          onChange={(e) => uppdateraMorfar(m.id, "namn", e.target.value)}
+                          onBlur={() => setAktivEdit(null)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") setAktivEdit(null);
+                          }}
+                          style={{ padding: "1px 4px", fontSize: "14px", fontWeight: 600, width: "100%" }}
+                        />
+                      ) : (
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => setAktivEdit({ id: m.id, falt: "namn" })}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") setAktivEdit({ id: m.id, falt: "namn" });
+                          }}
+                          style={{ cursor: "pointer", fontSize: "14px", fontWeight: 600, display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                        >
+                          {m.namn}
+                        </span>
+                      )}
+                    </div>
+
+                    {arAktivt("beskrivning") ? (
+                      <input
+                        type="text"
+                        autoFocus
+                        value={m.beskrivning}
+                        onChange={(e) => uppdateraMorfar(m.id, "beskrivning", e.target.value)}
+                        onBlur={() => setAktivEdit(null)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") setAktivEdit(null);
+                        }}
+                        style={{ padding: "1px 4px", fontSize: "12px", width: "100%" }}
+                      />
+                    ) : (
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setAktivEdit({ id: m.id, falt: "beskrivning" })}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") setAktivEdit({ id: m.id, falt: "beskrivning" });
+                        }}
+                        className="ov-stat-sub"
+                        style={{ cursor: "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                      >
+                        {m.beskrivning}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-            <div className="ov-stat">
-              <div className="ov-stat-label">Aktiviteter</div>
-              <div className="ov-stat-value">{activities.length}</div>
-              <div className="ov-stat-sub">{counts.done} klara uppdrag</div>
-            </div>
-          </div>
+          </section>
 
           <section className="ov-section">
             <div className="ov-section-head">
