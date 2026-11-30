@@ -1,5 +1,4 @@
-﻿"use client";
-
+"use client";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type * as LType from "leaflet";
 import { Topbar } from "@/components/Topbar";
@@ -33,7 +32,6 @@ interface ChainNode {
 
 // === DB-TEST-DATA (ta bort eller sätt ENABLE_TEST_FALLBACK = false när du kopplar skarpt mot databasen) ===
 const ENABLE_TEST_FALLBACK = true;
-
 const FALLBACK_PLACES: Record<string, { name: string; lat: number; lon: number }> = {
   borlange: { name: "Borlänge", lat: 60.4858, lon: 15.437 },
   borlänge: { name: "Borlänge", lat: 60.4858, lon: 15.437 },
@@ -145,7 +143,7 @@ function getBirthYear(r: AktRecord): number | null {
   }
   for (const ev of r.handelser || []) {
     if (isIgnoredEventType(ev.typ)) continue;
-    const t = (ev.typ || "").toLowerCase();
+    const t = (ev.typ || " ").toLowerCase();
     if (t.includes("född") || t.includes("fodd") || t.includes("dop")) {
       const y = parseYr(ev.datum);
       if (y !== null) return y;
@@ -183,7 +181,6 @@ function resolvePlace(raw: string, places: Record<string, PlaceInfo>, fb?: strin
   const pt = parsePt(fb);
   const t = (raw || "").trim();
   const tl = t.toLowerCase();
-
   if (t && places[t]) {
     const x = places[t];
     return { key: t, name: x.name || t, lat: x.lat, lon: x.lon };
@@ -205,14 +202,12 @@ function resolvePlace(raw: string, places: Record<string, PlaceInfo>, fb?: strin
       lon: pt.lon,
     };
   }
-
   if (ENABLE_TEST_FALLBACK) {
     for (const [key, fbPlace] of Object.entries(FALLBACK_PLACES)) {
       if (tl && (tl === key || tl.includes(key))) {
         return { key, name: t || fbPlace.name, lat: fbPlace.lat, lon: fbPlace.lon };
       }
     }
-
     if (t) {
       const off = hashCoordOffset(tl);
       return {
@@ -223,7 +218,6 @@ function resolvePlace(raw: string, places: Record<string, PlaceInfo>, fb?: strin
       };
     }
   }
-
   return null;
 }
 
@@ -267,14 +261,12 @@ function buildStoryLine(node: ChainNode): string {
   const lowLabel = node.label.trim().toLowerCase();
   const placeText = node.placeName.trim();
   const parentsNote = formatParentsText(node);
-
   if (lowLabel.includes("född") || lowLabel === "föd" || lowLabel === "födelse") {
     const birthPart = placeText
       ? `${node.year} föds ${node.pName} ${formatLocationPhrase(placeText)}.`
       : `${node.year} föds ${node.pName}.`;
     return parentsNote ? `${birthPart} ${parentsNote}.` : birthPart;
   }
-
   if (node.kind === "flytt" || lowLabel.includes("boende") || lowLabel.includes("flytt")) {
     if (node.fromPlaceName && node.fromPlaceName.toLowerCase() !== placeText.toLowerCase() && placeText) {
       return `${node.year} så flyttar ${node.pName} från ${node.fromPlaceName} till ${placeText}.`;
@@ -284,19 +276,16 @@ function buildStoryLine(node: ChainNode): string {
       ? `${node.year} så bor ${node.pName} ${formatLocationPhrase(target)}.`
       : `${node.year} så flyttar ${node.pName}.`;
   }
-
   if (lowLabel.includes("död") || lowLabel.includes("avliden")) {
     return placeText
       ? `${node.year} avlider ${node.pName} ${formatLocationPhrase(placeText)}.`
       : `${node.year} avlider ${node.pName}.`;
   }
-
   if (lowLabel.includes("vigsel") || lowLabel.includes("gift")) {
     return placeText
       ? `${node.year} gifter sig ${node.pName} ${formatLocationPhrase(placeText)}.`
       : `${node.year} gifter sig ${node.pName}.`;
   }
-
   return placeText
     ? `${node.year} händer det för ${node.pName} (${node.label}) ${formatLocationPhrase(placeText)}.`
     : `${node.year} händer det för ${node.pName} (${node.label}).`;
@@ -407,7 +396,6 @@ export default function MapClient({
       if (!map.has(childK)) map.set(childK, new Set());
       map.get(childK)!.add(parentK);
     };
-
     const byId = new Map<string, string>();
     const byName = new Map<string, string>();
     for (const r of records) {
@@ -417,18 +405,17 @@ export default function MapClient({
       byId.set(String(r.id), k);
       byName.set(pName(r).toLowerCase(), k);
     }
-
     const relevantScenarios = activeScenario ? [activeScenario] : scenarios;
     for (const sc of relevantScenarios) {
       const nodeToPerson = new Map<string, string>();
       for (const nd of sc.nodes_json || []) {
-        const rawNd = nd as Record<string, unknown>;
+        const rawNd = nd as unknown as Record<string, unknown>;
         const nodeId = String(rawNd.id || "");
         const matched =
           (rawNd.personId && byId.get(String(rawNd.personId))) ||
           (nd.name && byName.get(nd.name.trim().toLowerCase()));
         if (nodeId && matched) {
-          nodeToPerson.set(nodeId, matched);
+          nodeToPerson.set(nodeId, String(matched));
         }
       }
       const edges =
@@ -443,7 +430,6 @@ export default function MapClient({
         }
       }
     }
-
     for (const r of records) {
       const k = pKey(r);
       const raw = r as unknown as Record<string, unknown>;
@@ -461,7 +447,6 @@ export default function MapClient({
         }
       }
     }
-
     return map;
   }, [records, scenarios, activeScenario]);
 
@@ -472,7 +457,6 @@ export default function MapClient({
         .filter(Boolean)
     );
     const sel = selectedTree.trim().toLowerCase();
-
     return records
       .filter((r) => {
         if (!sel) return true;
@@ -510,13 +494,11 @@ export default function MapClient({
         .map((nd) => (nd.name || "").trim().toLowerCase())
         .filter(Boolean)
     );
-
     return records.filter((r) => {
       const k = pKey(r);
       const nm = pName(r).toLowerCase();
       const tr = (r.tradNamn || "").trim().toLowerCase();
       const sel = selectedTree.trim().toLowerCase();
-
       if (selectedSet.size > 0) {
         if (!selectedSet.has(k)) return false;
       } else if (sel) {
@@ -524,7 +506,6 @@ export default function MapClient({
         const scenarioNodeMatch = scenarioNames.size > 0 && scenarioNames.has(nm);
         if (!directTreeMatch && !scenarioNodeMatch) return false;
       }
-
       if (!q) return true;
       const placeMatch =
         (r.handelser || []).some(
@@ -545,10 +526,8 @@ export default function MapClient({
         (a, b) => a.genDepth - b.genDepth || a.year - b.year || a.pName.localeCompare(b.pName, "sv")
       );
     }
-
     const includedKeys = new Set(filteredRecords.map((r) => pKey(r)));
     const depthMemo = new Map<string, number>();
-
     const getDepth = (k: string, visiting = new Set<string>()): number => {
       if (depthMemo.has(k)) return depthMemo.get(k)!;
       if (visiting.has(k)) return 0;
@@ -559,9 +538,7 @@ export default function MapClient({
       depthMemo.set(k, d);
       return d;
     };
-
     const list: ChainNode[] = [];
-
     for (const r of filteredRecords) {
       const k = pKey(r);
       const nm = pName(r);
@@ -569,7 +546,6 @@ export default function MapClient({
       const genDepth = getDepth(k);
       const parentKeys = Array.from(parentMap.get(k) || []).filter((pk) => includedKeys.has(pk));
       const parentNames = parentKeys.map((pk) => personNameByKey.get(pk) || pk);
-
       const rawRec = r as unknown as Record<string, unknown>;
       const pickParentLabel = (keys: string[]) => {
         for (const fk of keys) {
@@ -585,12 +561,10 @@ export default function MapClient({
       const combinedParents = Array.from(
         new Set([...parentNames, ...(fatherName ? [fatherName] : []), ...(motherName ? [motherName] : [])])
       );
-
       const birthYr = getBirthYear(r);
       const recPlaceStr = String(
         rawRec.ort || rawRec.lan || rawRec.län || rawRec.forsamling || ""
       ).trim();
-
       const personCandidates: Array<{
         id: string;
         year: number;
@@ -606,7 +580,6 @@ export default function MapClient({
         lat: number;
         lon: number;
       }> = [];
-
       for (const ev of r.handelser || []) {
         if (isIgnoredEventType(ev.typ)) continue;
         const yr = parseYr(ev.datum) ?? birthYr;
@@ -631,7 +604,6 @@ export default function MapClient({
           lon: pl.lon,
         });
       }
-
       for (const b of r.bostader || []) {
         const sY = parseYr(b.franAr) ?? birthYr;
         const eY = parseYr(b.tillAr) ?? sY;
@@ -664,7 +636,6 @@ export default function MapClient({
           lon: pl.lon,
         });
       }
-
       if (personCandidates.length === 0 && birthYr !== null && recPlaceStr) {
         const pl = resolvePlace(recPlaceStr, places);
         if (pl) {
@@ -683,7 +654,6 @@ export default function MapClient({
           });
         }
       }
-
       personCandidates.sort((a, b) => a.year - b.year);
       for (let i = 0; i < personCandidates.length; i++) {
         const c = personCandidates[i];
@@ -696,7 +666,6 @@ export default function MapClient({
         const isMoveStep = Boolean(prev && (c.kind === "flytt" || movedPlace));
         const inferredFrom =
           c.fromPlaceName || (isMoveStep && prev ? prev.placeName : undefined);
-
         list.push({
           ...c,
           pKey: k,
@@ -713,7 +682,6 @@ export default function MapClient({
         });
       }
     }
-
     list.sort(
       (a, b) =>
         a.genDepth - b.genDepth ||
@@ -771,7 +739,6 @@ export default function MapClient({
           target.tagName === "SELECT" ||
           target.isContentEditable);
       if (isInput) return;
-
       if (e.code === "Space" || e.key === " ") {
         e.preventDefault();
         if (target && typeof target.blur === "function") target.blur();
@@ -786,7 +753,6 @@ export default function MapClient({
         goNext();
       }
     };
-
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [togglePlay, goPrev, goNext]);
@@ -794,7 +760,6 @@ export default function MapClient({
   useEffect(() => {
     clearPlayTimer();
     if (!isPlaying || !nodes.length) return;
-
     playTimerRef.current = window.setTimeout(() => {
       setStepIdx((cur) => {
         const activeCur = Math.min(cur, nodes.length - 1);
@@ -805,7 +770,6 @@ export default function MapClient({
         return activeCur + 1;
       });
     }, speed);
-
     return () => clearPlayTimer();
   }, [isPlaying, safeStepIdx, speed, nodes.length, clearPlayTimer]);
 
@@ -836,7 +800,7 @@ export default function MapClient({
         scrollWheelZoom: true,
       });
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "&copy; OpenStreetMap contributors",
+        attribution: "© OpenStreetMap contributors",
         maxZoom: 18,
       }).addTo(map);
       const group = L.layerGroup().addTo(map);
@@ -869,14 +833,12 @@ export default function MapClient({
       { coord: [number, number]; dir: "top" | "bottom" | "left" | "right" }
     >();
     const bucket = new Map<string, ChainNode[]>();
-
     for (const n of nodes) {
       const key = `${n.lat.toFixed(2)},${n.lon.toFixed(2)}`;
       const arr = bucket.get(key) || [];
       arr.push(n);
       bucket.set(key, arr);
     }
-
     for (const groupNodes of bucket.values()) {
       const uniquePeople = Array.from(new Set(groupNodes.map((g) => g.pKey)));
       if (uniquePeople.length <= 1) {
@@ -888,11 +850,9 @@ export default function MapClient({
         });
         continue;
       }
-
       const personSlot = new Map<string, number>();
       uniquePeople.forEach((pk, idx) => personSlot.set(pk, idx));
       const radius = 0.085;
-
       for (const n of groupNodes) {
         const slot = personSlot.get(n.pKey) || 0;
         const angle = (2 * Math.PI * slot) / uniquePeople.length;
@@ -911,27 +871,22 @@ export default function MapClient({
     const group = layerGroupRef.current;
     const animGroup = animLayerGroupRef.current;
     if (!L || !map || !group || !animGroup) return;
-
     if (animFrameRef.current !== null) {
       window.cancelAnimationFrame(animFrameRef.current);
       animFrameRef.current = null;
     }
-
     group.clearLayers();
     animGroup.clearLayers();
-
     const bounds: [number, number][] = [];
     const activeSlice = nodes.slice(0, safeStepIdx + 1);
     const nodeById = new Map<string, ChainNode>();
     for (const n of nodes) nodeById.set(n.id, n);
-
     const byP = new Map<string, ChainNode[]>();
     for (const n of activeSlice) {
       const arr = byP.get(n.pKey) || [];
       arr.push(n);
       byP.set(n.pKey, arr);
     }
-
     const colors = ["#2563eb", "#0d9488", "#9333ea", "#d97706", "#db2777"];
     const personColorMap = new Map<string, string>();
     let idxP = 0;
@@ -939,7 +894,6 @@ export default function MapClient({
       personColorMap.set(pK, colors[idxP % colors.length]);
       idxP += 1;
     }
-
     const animatedSegments: Array<{
       from: [number, number];
       to: [number, number];
@@ -947,7 +901,6 @@ export default function MapClient({
       dashArray?: string;
       weight: number;
     }> = [];
-
     for (const [childKey, childNodes] of byP.entries()) {
       const firstChildNode = childNodes[0];
       if (!firstChildNode) continue;
@@ -961,7 +914,6 @@ export default function MapClient({
             spreadLayoutById.get(firstChildNode.id)?.coord || [firstChildNode.lat, firstChildNode.lon];
           const dist = Math.hypot(toPt[0] - fromPt[0], toPt[1] - fromPt[1]);
           if (dist < 0.01) continue;
-
           const isNewest = currentNode?.pKey === childKey && firstChildNode.id === currentNode?.id;
           if (isNewest) {
             animatedSegments.push({ from: fromPt, to: toPt, color: "#111827", weight: 2.5 });
@@ -975,21 +927,17 @@ export default function MapClient({
         }
       }
     }
-
     for (let i = 0; i < activeSlice.length; i++) {
       const curStep = activeSlice[i];
       if (!curStep.isMoveStep || !curStep.prevNodeId) continue;
       const prevStep = nodeById.get(curStep.prevNodeId);
       if (!prevStep) continue;
-
       const p1 = spreadLayoutById.get(prevStep.id)?.coord || [prevStep.lat, prevStep.lon];
       const p2 = spreadLayoutById.get(curStep.id)?.coord || [curStep.lat, curStep.lon];
       const dist = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
       if (dist < 0.01) continue;
-
       const col = personColorMap.get(curStep.pKey) || "#2563eb";
       const isLatestStep = i === activeSlice.length - 1;
-
       if (isLatestStep) {
         animatedSegments.push({
           from: p1,
@@ -1007,7 +955,6 @@ export default function MapClient({
         }).addTo(group);
       }
     }
-
     for (const [pK, pNodes] of byP.entries()) {
       const col = personColorMap.get(pK) || "#2563eb";
       for (const n of pNodes) {
@@ -1016,7 +963,6 @@ export default function MapClient({
         const dir = layout?.dir || "top";
         bounds.push(pt);
         const isCurrent = currentNode?.id === n.id;
-
         if (isCurrent) {
           const radarIcon = L.divIcon({
             className: "mp-radar-marker",
@@ -1026,7 +972,6 @@ export default function MapClient({
           });
           L.marker(pt, { icon: radarIcon, interactive: false }).addTo(group);
         }
-
         const mk = L.circleMarker(pt, {
           radius: isCurrent ? 9 : 6,
           color: isCurrent ? "#111827" : col,
@@ -1034,7 +979,6 @@ export default function MapClient({
           fillColor: col,
           fillOpacity: 0.92,
         });
-
         const badgeText = isCurrent ? `${n.pName} (${n.year})` : n.pName;
         mk.bindTooltip(badgeText, {
           permanent: true,
@@ -1042,7 +986,6 @@ export default function MapClient({
           offset: dir === "top" ? [0, -8] : dir === "bottom" ? [0, 8] : [0, 0],
           className: "mp-pin-label",
         });
-
         mk.on("click", () => {
           const idx = nodes.findIndex((item) => item.id === n.id);
           if (idx >= 0) {
@@ -1052,15 +995,12 @@ export default function MapClient({
         mk.addTo(group);
       }
     }
-
     if (animatedSegments.length > 0) {
       const durationMs = Math.min(2000, Math.max(800, Math.round(speed * 0.2)));
       const startTime = performance.now();
-
       const drawFrame = (now: number) => {
         const progress = Math.min(1, (now - startTime) / durationMs);
         animGroup.clearLayers();
-
         for (const seg of animatedSegments) {
           const curLat = seg.from[0] + (seg.to[0] - seg.from[0]) * progress;
           const curLon = seg.from[1] + (seg.to[1] - seg.from[1]) * progress;
@@ -1071,21 +1011,17 @@ export default function MapClient({
             dashArray: seg.dashArray,
           }).addTo(animGroup);
         }
-
         if (progress < 1) {
           animFrameRef.current = window.requestAnimationFrame(drawFrame);
         }
       };
-
       animFrameRef.current = window.requestAnimationFrame(drawFrame);
     }
-
     const focusZoom = zoomMode === "tight" ? 10 : 6;
     const fitMaxZoom = zoomMode === "tight" ? 10 : 6;
     const focusPt = currentNode
       ? spreadLayoutById.get(currentNode.id)?.coord || [currentNode.lat, currentNode.lon]
       : null;
-
     if (focusPt && Number.isFinite(focusPt[0]) && Number.isFinite(focusPt[1])) {
       const panDuration = Math.min(2.5, Math.max(1.0, (speed / 1000) * 0.18));
       map.flyTo(focusPt, focusZoom, { duration: panDuration });
@@ -1118,121 +1054,26 @@ export default function MapClient({
     <>
       <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
       <style>{`
-        .leaflet-tooltip.mp-pin-label {
-          background: rgba(255, 255, 255, 0.95);
-          color: #111827;
-          border: 1px solid #d1d5db;
-          border-radius: 5px;
-          padding: 2px 7px;
-          font-size: 11px;
-          font-weight: 600;
-          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
-          white-space: nowrap;
-        }
-        .mp-radar-marker {
-          background: transparent;
-          border: none;
-        }
-        .mp-radar-ring {
-          position: absolute;
-          left: 50%;
-          top: 50%;
-          width: 14px;
-          height: 14px;
-          margin-left: -7px;
-          margin-top: -7px;
-          border: 2px solid #2563eb;
-          border-radius: 9999px;
-          opacity: 0.9;
-          animation: mp-radar-pulse 1.8s ease-out infinite;
-          pointer-events: none;
-        }
-        .mp-radar-ring-delayed {
-          animation-delay: 0.9s;
-        }
-        @keyframes mp-radar-pulse {
-          0% {
-            transform: scale(0.8);
-            opacity: 0.9;
-          }
-          100% {
-            transform: scale(2.6);
-            opacity: 0;
-          }
-        }
-        .mp-story-light {
-          background: #ffffff;
-          color: #111827;
-          border: 1px solid #e5e7eb;
-          border-radius: 8px;
-          padding: 18px 22px;
-          display: flex;
-          flex-direction: column;
-          gap: 6px;
-          box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
-        }
-        .mp-story-main {
-          margin: 0;
-          font-size: 20px;
-          line-height: 1.5;
-          font-weight: 600;
-          color: #111827;
-        }
-        .mp-story-sub {
-          margin: 0;
-          font-size: 15px;
-          line-height: 1.5;
-          color: #374151;
-        }
-        .mp-dock-head-locked {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-          min-height: 44px;
-        }
-        .mp-dock-controls {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          flex-shrink: 0;
-        }
-        .mp-dock-controls .mp-tb-btn {
-          position: relative;
-          min-width: 96px;
-          height: 34px;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          white-space: nowrap;
-          transform: none !important;
-          transition: background-color 120ms ease, border-color 120ms ease;
-        }
-        .mp-btn-radar-active {
-          box-shadow: 0 0 0 0 rgba(17, 24, 39, 0.45);
-          animation: mp-btn-echo 1.6s infinite;
-        }
-        @keyframes mp-btn-echo {
-          0% {
-            box-shadow: 0 0 0 0 rgba(17, 24, 39, 0.45);
-          }
-          70% {
-            box-shadow: 0 0 0 8px rgba(17, 24, 39, 0);
-          }
-          100% {
-            box-shadow: 0 0 0 0 rgba(17, 24, 39, 0);
-          }
-        }
+        .leaflet-tooltip.mp-pin-label { background: rgba(255, 255, 255, 0.95); color: #111827; border: 1px solid #d1d5db; border-radius: 5px; padding: 2px 7px; font-size: 11px; font-weight: 600; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16); white-space: nowrap; }
+        .mp-radar-marker { background: transparent; border: none; }
+        .mp-radar-ring { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin-left: -7px; margin-top: -7px; border: 2px solid #2563eb; border-radius: 9999px; opacity: 0.9; animation: mp-radar-pulse 1.8s ease-out infinite; pointer-events: none; }
+        .mp-radar-ring-delayed { animation-delay: 0.9s; }
+        @keyframes mp-radar-pulse { 0% { transform: scale(0.8); opacity: 0.9; } 100% { transform: scale(2.6); opacity: 0; } }
+        .mp-story-light { background: #ffffff; color: #111827; border: 1px solid #e5e7eb; border-radius: 8px; padding: 18px 22px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05); }
+        .mp-story-main { margin: 0; font-size: 20px; line-height: 1.5; font-weight: 600; color: #111827; }
+        .mp-story-sub { margin: 0; font-size: 15px; line-height: 1.5; color: #374151; }
+        .mp-dock-head-locked { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+        .mp-dock-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+        .mp-dock-controls .mp-tb-btn { position: relative; min-width: 96px; height: 34px; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; transform: none !important; transition: background-color 120ms ease, border-color 120ms ease; }
+        .mp-btn-radar-active { box-shadow: 0 0 0 0 rgba(17, 24, 39, 0.45); animation: mp-btn-echo 1.6s infinite; }
+        @keyframes mp-btn-echo { 0% { box-shadow: 0 0 0 0 rgba(17, 24, 39, 0.45); } 70% { box-shadow: 0 0 0 8px rgba(17, 24, 39, 0); } 100% { box-shadow: 0 0 0 0 rgba(17, 24, 39, 0); } }
       `}</style>
-
       {!filmMode && <Topbar />}
-
       {!filmMode && initialError && (
         <div style={{ padding: "8px 20px", background: "#fff5f5", color: "#a4262c", fontSize: "13px" }}>
           {initialError}
         </div>
       )}
-
       <div ref={stageRef} className="mp-play-container">
         {!filmMode && (
           <div className="mp-toolbar">
@@ -1258,7 +1099,6 @@ export default function MapClient({
                   </option>
                 ))}
               </select>
-
               <div ref={pickerRef} style={{ position: "relative" }}>
                 <button
                   type="button"
@@ -1275,7 +1115,6 @@ export default function MapClient({
                       : "Välj personer..."}
                   </span>
                 </button>
-
                 {personPickerOpen && (
                   <div
                     style={{
@@ -1339,7 +1178,6 @@ export default function MapClient({
                         </button>
                       )}
                     </div>
-
                     <div style={{ overflowY: "auto", padding: "4px" }}>
                       {visiblePickerPeople.length === 0 ? (
                         <div style={{ padding: "10px", fontSize: "12px", color: "#6b7280" }}>
@@ -1388,7 +1226,6 @@ export default function MapClient({
                   </div>
                 )}
               </div>
-
               {ENABLE_TEST_FALLBACK && (
                 <button
                   type="button"
@@ -1412,10 +1249,9 @@ export default function MapClient({
                     borderColor: useDemoJourney ? "#d97706" : undefined,
                   }}
                 >
-                  <span>{useDemoJourney ? "Testresa: PÅ" : "Testresa"}</span>
+                  <span>{useDemoJourney ? "Testresa: På" : "Testresa"}</span>
                 </button>
               )}
-
               <input
                 type="search"
                 value={searchQuery}
@@ -1438,7 +1274,6 @@ export default function MapClient({
                   fontSize: "13px",
                 }}
               />
-
               <select
                 className="mp-tb-select"
                 value={speed}
@@ -1449,7 +1284,6 @@ export default function MapClient({
                 <option value={6000}>Normal (6s)</option>
                 <option value={3000}>Snabb (3s)</option>
               </select>
-
               <select
                 className="mp-tb-select"
                 value={zoomMode}
@@ -1463,15 +1297,13 @@ export default function MapClient({
                 <option value="tight">Stor zoom</option>
               </select>
             </div>
-
             <div className="mp-tb-current">
               <span className="mp-tb-current-year">{currentNode ? currentNode.year : "—"}</span>
               <span className="mp-tb-current-loc">
                 {selectionSummary}
-                {currentNode ? ` · ${currentNode.placeName}` : ""}
+                {currentNode ? ` → ${currentNode.placeName}` : ""}
               </span>
             </div>
-
             <div className="mp-tb-group">
               <button className="mp-tb-btn" type="button" onClick={toggleFullscreen}>
                 <span>{isFullscreen ? "Stäng" : "Helskärm"}</span>
@@ -1479,18 +1311,19 @@ export default function MapClient({
             </div>
           </div>
         )}
-
         <div className="mp-main" style={{ position: "relative" }}>
           <div className="mp-map-wrap">
-            <div ref={mapContainerRef} style={{ width: "100%", height: "100%", minHeight: "520px", zIndex: 1 }} />
+            <div
+              ref={mapContainerRef}
+              style={{ width: "100%", height: "100%", minHeight: "520px", zIndex: 1 }}
+            />
           </div>
         </div>
-
         <div className="mp-dock">
           <div className="mp-dock-head mp-dock-head-locked">
             <span className="mp-dock-label">
               {currentNode
-                ? `${currentNode.year} · ${currentNode.placeName} (${safeStepIdx + 1}/${nodes.length})`
+                ? `${currentNode.year} → ${currentNode.placeName} (${safeStepIdx + 1}/${nodes.length})`
                 : "Berättelse"}
             </span>
             <span className="mp-dock-spacer" />
@@ -1530,7 +1363,6 @@ export default function MapClient({
               </button>
             </div>
           </div>
-
           <div className="mp-dock-options">
             {!currentNode ? (
               <div className="mp-story-light">
@@ -1544,7 +1376,7 @@ export default function MapClient({
                 <p className="mp-story-main">{buildStoryLine(currentNode)}</p>
                 <p className="mp-story-sub">
                   {currentNode.detailText}
-                  {currentNode.treeName ? ` · Gren/hypotes: ${currentNode.treeName}` : ""}
+                  {currentNode.treeName ? ` → Gren/hypotes: ${currentNode.treeName}` : ""}
                 </p>
               </div>
             )}
