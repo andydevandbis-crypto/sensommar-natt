@@ -6,6 +6,13 @@ import { getSupabase, supabaseConfigError } from "@/lib/supabaseClient";
 import type { AktRecord, SourceRow } from "@/lib/types";
 
 type RelationRole = "Mamma" | "Pappa" | "Dotter" | "Son";
+type SourceTargetSection = "01" | "02" | "03" | "04";
+
+interface SourcePopupContext {
+  section: SourceTargetSection;
+  itemId?: string;
+  title: string;
+}
 
 const PRESET_EVENT_TYPES = [
   "Födelse",
@@ -28,7 +35,6 @@ const SOURCE_TYPE_OPTIONS = [
 ] as const;
 
 const MAX_DROPDOWN_ITEMS = 15;
-const UPPDRAG_TEXT = "";
 const UPPDRAG_STORAGE_KEY = "potatiskord_uppdragslista";
 const MAX_STORED_DOC_BYTES = 1_500_000;
 
@@ -45,6 +51,13 @@ interface StoredDoc {
   dataUrl?: string;
 }
 
+interface ExtendedSourceRow extends SourceRow {
+  dokumentFil?: StoredDoc | null;
+  kortlank?: string;
+  sektion?: string;
+  kopplingId?: string;
+}
+
 type EventItem = AktRecord["handelser"][number] & {
   franDatum?: string;
   tillDatum?: string;
@@ -55,6 +68,9 @@ type EventItem = AktRecord["handelser"][number] & {
   dokumentFil?: StoredDoc | null;
   personKoppling?: string;
   personKopplingId?: number | null;
+  adress?: string;
+  forsamling?: string;
+  lan?: string;
 };
 
 type ResidenceItem = AktRecord["bostader"][number] & {
@@ -65,9 +81,13 @@ type ResidenceItem = AktRecord["bostader"][number] & {
 type RelationItem = AktRecord["relationer"][number] & {
   dokument?: string;
   dokumentFil?: StoredDoc | null;
+  personId?: number | null;
 };
 
-type ExtendedAktRecord = Omit<AktRecord, "handelser" | "bostader" | "relationer"> & {
+type ExtendedAktRecord = Omit<
+  AktRecord,
+  "handelser" | "bostader" | "relationer" | "kallor"
+> & {
   todos?: TodoItem[];
   identitetKalla?: string;
   identitetDokument?: string;
@@ -75,6 +95,7 @@ type ExtendedAktRecord = Omit<AktRecord, "handelser" | "bostader" | "relationer"
   handelser: EventItem[];
   bostader: ResidenceItem[];
   relationer: RelationItem[];
+  kallor: ExtendedSourceRow[];
 };
 
 function nowStamp(): string {
@@ -87,6 +108,24 @@ function todayStr(): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function createShortLinkCode(): string {
+  const randomPart = Math.random().toString(36).slice(2, 7).toUpperCase();
+  return `https://sn.link/${randomPart}`;
+}
+
+function isBirthOrDeathEvent(ev: Pick<EventItem, "typ" | "egenTyp">): boolean {
+  const raw = `${ev.egenTyp || ""} ${ev.typ || ""}`.trim().toLowerCase();
+  return (
+    raw === "födelse" ||
+    raw === "födelsedatum" ||
+    raw === "fodd" ||
+    raw === "född" ||
+    raw === "död" ||
+    raw === "dod" ||
+    raw === "dödsfall"
+  );
 }
 
 function isUnreasonableText(val: string | undefined): boolean {
@@ -187,7 +226,8 @@ function normalizeRelationRole(rawRole: string | undefined): string {
 
 function normalizeEvent(rawEv: EventItem): EventItem {
   const fran = cleanFieldText(rawEv.franDatum ?? rawEv.datum ?? "");
-  const till = cleanFieldText(rawEv.tillDatum ?? "");
+  const isBirthOrDeath = isBirthOrDeathEvent(rawEv);
+  const till = isBirthOrDeath ? "" : cleanFieldText(rawEv.tillDatum ?? "");
   const rawTyp = (rawEv.typ ?? "").trim();
   const isPreset = (PRESET_EVENT_TYPES as readonly string[]).includes(rawTyp);
   const selectVal =
@@ -202,7 +242,10 @@ function normalizeEvent(rawEv: EventItem): EventItem {
     franDatum: fran,
     tillDatum: till,
     datum: fran || till || cleanFieldText(rawEv.datum),
+    adress: cleanFieldText(rawEv.adress),
     ort: cleanFieldText(rawEv.ort),
+    forsamling: cleanFieldText(rawEv.forsamling),
+    lan: cleanFieldText(rawEv.lan),
     kalla: cleanFieldText(rawEv.kalla),
     kallaVal: rawEv.kallaVal ?? "",
     dokument: cleanFieldText(rawEv.dokument),
@@ -263,6 +306,7 @@ function sortActChronologically(rec: ExtendedAktRecord): ExtendedAktRecord {
     handelser: sortedEvents,
     bostader: sortedResidences,
     relationer: normalizedRelations,
+    kallor: Array.isArray(rec.kallor) ? rec.kallor : [],
   };
 }
 
@@ -441,7 +485,26 @@ export default function PersonsClient({
 
   const [relSearch, setRelSearch] = useState<Record<string, string>>({});
   const [relOpenId, setRelOpenId] = useState<string | null>(null);
+  const [relDropdownRect, setRelDropdownRect] = useState<{
+    top: number;
+    left: number;
+    width: number;
+  } | null>(null);
 
+  // Popup-state för källor & dokument (01–04 samt 05)
+  const [sourcePopup, setSourcePopup] = useState<SourcePopupContext | null>(null);
+  const [popupNamn, setPopupNamn] = useState("");
+  const [popupTyp, setPopupTyp] = useState<string>("Kyrkobok");
+  const [popupRef, setPopupRef] = useState("");
+  const [popupDatum, setPopupDatum] = useState(todayStr());
+  const [popupFilNamn, setPopupFilNamn] = useState("");
+  const [popupFilData, setPopupFilData] = useState<StoredDoc | null>(null);
+  const [popupCitat, setPopupCitat] = useState("");
+  const [popupKortlank, setPopupKortlank] = useState("");
+  const [isDraggingDoc, setIsDraggingDoc] = useState(false);
+  const [copiedShortLink, setCopiedShortLink] = useState(false);
+
+  // Direkt källa i 05
   const [srcNamn, setSrcNamn] = useState("");
   const [srcTyp, setSrcTyp] = useState<string>("Kyrkobok");
   const [srcRef, setSrcRef] = useState("");
@@ -451,7 +514,7 @@ export default function PersonsClient({
   const [srcCitat, setSrcCitat] = useState("");
 
   const srcFileInputRef = useRef<HTMLInputElement | null>(null);
-  const idFileInputRef = useRef<HTMLInputElement | null>(null);
+  const popupFileInputRef = useRef<HTMLInputElement | null>(null);
   const skipNextAutoSave = useRef(true);
 
   const syncTodosWithUppdragslista = useCallback((actTodos: TodoItem[]): TodoItem[] => {
@@ -481,6 +544,47 @@ export default function PersonsClient({
       setStatusMsg("Synkad med sparad personakt");
     }
   }, [activeSaved, syncTodosWithUppdragslista]);
+
+  useEffect(() => {
+    if (!relOpenId) {
+      setRelDropdownRect(null);
+      return;
+    }
+    const updatePos = () => {
+      const el = document.querySelector<HTMLElement>(`[data-rel-anchor="${relOpenId}"]`);
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      setRelDropdownRect({
+        top: r.bottom + window.scrollY,
+        left: r.left + window.scrollX,
+        width: r.width,
+      });
+    };
+    updatePos();
+    window.addEventListener("scroll", updatePos, true);
+    window.addEventListener("resize", updatePos);
+    return () => {
+      window.removeEventListener("scroll", updatePos, true);
+      window.removeEventListener("resize", updatePos);
+    };
+  }, [relOpenId]);
+
+  const hasInvalidRelationInput = useMemo(() => {
+    if (!draft) return false;
+    return (draft.relationer ?? []).some((rel) => {
+      const typed = (relSearch[rel.id] ?? rel.person ?? "").trim();
+      if (!typed) return false;
+      const matchedPerson = records.find((r) => {
+        if (rel.personId && Number(r.id) === Number(rel.personId)) return true;
+        const lbl = getPersonLabel(r).toLowerCase();
+        const sn = cleanSnCode(r.personId, r.id).toLowerCase();
+        const withSn = `${lbl} (${sn})`;
+        const q = typed.toLowerCase();
+        return q === lbl || q === sn || q === withSn;
+      });
+      return !matchedPerson;
+    });
+  }, [draft, records, relSearch]);
 
   const searchMatches = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -528,6 +632,14 @@ export default function PersonsClient({
   const commitDraftSave = useCallback(
     async (isAuto = false, pruneEmptyRelations = true) => {
       if (!draft) return;
+
+      if (hasInvalidRelationInput) {
+        if (!isAuto) {
+          setStatusMsg("Personen måste ha en befintlig personakt på listan.");
+        }
+        return;
+      }
+
       const stamp = nowStamp();
       const display =
         draft.visningsnamn.trim() ||
@@ -536,7 +648,9 @@ export default function PersonsClient({
 
       const syncedTodos = syncTodosWithUppdragslista(draft.todos ?? []);
       const validRelations = pruneEmptyRelations
-        ? (draft.relationer ?? []).filter((rel) => Boolean(rel.person?.trim()))
+        ? (draft.relationer ?? []).filter(
+            (rel) => Boolean(rel.personId) || Boolean(rel.person?.trim())
+          )
         : draft.relationer ?? [];
 
       const updated: ExtendedAktRecord = sortActChronologically({
@@ -570,7 +684,7 @@ export default function PersonsClient({
       }
       setStatusMsg(isAuto ? `Autosparat (${stamp})` : `Personakt sparad (${stamp})`);
     },
-    [draft, persistRecord, syncTodosWithUppdragslista]
+    [draft, hasInvalidRelationInput, persistRecord, syncTodosWithUppdragslista]
   );
 
   useEffect(() => {
@@ -579,12 +693,16 @@ export default function PersonsClient({
       skipNextAutoSave.current = false;
       return;
     }
+    if (hasInvalidRelationInput) {
+      setHasPendingSave(true);
+      return;
+    }
     setHasPendingSave(true);
     const timer = setTimeout(() => {
       void commitDraftSave(true, false);
     }, 900);
     return () => clearTimeout(timer);
-  }, [draft, commitDraftSave]);
+  }, [draft, hasInvalidRelationInput, commitDraftSave]);
 
   const handleSave = async () => {
     await commitDraftSave(false, true);
@@ -596,6 +714,7 @@ export default function PersonsClient({
     const copy = sortActChronologically(JSON.parse(JSON.stringify(activeSaved)));
     copy.todos = syncTodosWithUppdragslista(copy.todos ?? []);
     setDraft(copy);
+    setRelSearch({});
     setHasPendingSave(false);
     setStatusMsg("Ändringar återställda");
   };
@@ -634,6 +753,7 @@ export default function PersonsClient({
       copy.todos = syncTodosWithUppdragslista(copy.todos ?? []);
       setDraft(copy);
     }
+    setRelSearch({});
     setStatusMsg("Läste om och sorterade datum från databasen");
   };
 
@@ -708,7 +828,8 @@ export default function PersonsClient({
 
   const handleFileSelected = (
     file: File | undefined,
-    onSaved: (docName: string, docObj: StoredDoc | null) => void
+    onSaved: (docName: string, docObj: StoredDoc | null) => void,
+    customDisplayName?: string
   ) => {
     if (!file) return;
     if (file.size > MAX_STORED_DOC_BYTES) {
@@ -718,16 +839,183 @@ export default function PersonsClient({
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = typeof reader.result === "string" ? reader.result : undefined;
+      const finalName = (customDisplayName || "").trim() || file.name;
       const docObj: StoredDoc = {
-        name: file.name,
+        name: finalName,
         type: file.type,
         size: file.size,
         dataUrl,
       };
-      onSaved(file.name, docObj);
-      setStatusMsg(`Dokument "${file.name}" sparat i akten`);
+      onSaved(finalName, docObj);
+      setStatusMsg(`Dokument "${finalName}" sparat i akten`);
     };
     reader.readAsDataURL(file);
+  };
+
+  const openSourcePopup = (ctx: SourcePopupContext) => {
+    if (!draft) return;
+    let existingSource = "";
+    let existingDoc = "";
+    let existingDocObj: StoredDoc | null = null;
+
+    if (ctx.section === "01") {
+      existingSource = draft.identitetKalla ?? "";
+      existingDoc = draft.identitetDokument ?? "";
+      existingDocObj = draft.identitetDokumentFil ?? null;
+    } else if (ctx.section === "02" && ctx.itemId) {
+      const ev = draft.handelser.find((h) => h.id === ctx.itemId);
+      existingSource = ev?.kalla ?? "";
+      existingDoc = ev?.dokument ?? "";
+      existingDocObj = ev?.dokumentFil ?? null;
+    } else if (ctx.section === "03" && ctx.itemId) {
+      const res = draft.bostader.find((b) => b.id === ctx.itemId);
+      existingSource = res?.kalla ?? "";
+      existingDoc = res?.dokument ?? "";
+      existingDocObj = res?.dokumentFil ?? null;
+    } else if (ctx.section === "04" && ctx.itemId) {
+      const rel = draft.relationer.find((r) => r.id === ctx.itemId);
+      existingSource = rel?.kalla ?? "";
+      existingDoc = rel?.dokument ?? "";
+      existingDocObj = rel?.dokumentFil ?? null;
+    }
+
+    setSourcePopup(ctx);
+    setPopupNamn(existingSource);
+    setPopupTyp("Kyrkobok");
+    setPopupRef("");
+    setPopupDatum(todayStr());
+    setPopupFilNamn(existingDoc);
+    setPopupFilData(existingDocObj);
+    setPopupCitat("");
+    setPopupKortlank(createShortLinkCode());
+    setIsDraggingDoc(false);
+    setCopiedShortLink(false);
+  };
+
+  const closeSourcePopup = () => {
+    setSourcePopup(null);
+    setIsDraggingDoc(false);
+    setCopiedShortLink(false);
+  };
+
+  const applyPopupFile = (file: File | undefined) => {
+    if (!file) return;
+    const desiredName = popupFilNamn.trim() || file.name;
+    handleFileSelected(
+      file,
+      (savedName, docObj) => {
+        setPopupFilNamn(savedName);
+        setPopupFilData(docObj);
+        if (!popupNamn.trim()) {
+          setPopupNamn(savedName.replace(/\.[^.]+$/, ""));
+        }
+      },
+      desiredName
+    );
+  };
+
+  const handleSaveSourcePopup = () => {
+    if (!draft || !sourcePopup) return;
+    const stamp = nowStamp();
+    const cleanedSourceName =
+      popupNamn.trim() || popupFilNamn.trim() || `Belägg (${sourcePopup.title})`;
+    const cleanedDocName = popupFilNamn.trim();
+    const finalDocObj: StoredDoc | null = popupFilData
+      ? { ...popupFilData, name: cleanedDocName || popupFilData.name }
+      : cleanedDocName
+      ? { name: cleanedDocName }
+      : null;
+
+    const newRow: ExtendedSourceRow = {
+      id: `src-${Date.now()}`,
+      namn: cleanedSourceName,
+      typ: popupTyp,
+      referens: popupRef.trim() || "—",
+      dokument: cleanedDocName || "— ingen fil",
+      dokumentFil: finalDocObj,
+      atkomst: popupDatum || todayStr(),
+      citat: popupCitat.trim(),
+      kortlank: popupKortlank || createShortLinkCode(),
+      sektion: sourcePopup.section,
+      kopplingId: sourcePopup.itemId,
+    };
+
+    let nextHandelser = draft.handelser;
+    let nextBostader = draft.bostader;
+    let nextRelationer = draft.relationer;
+    let nextIdKalla = draft.identitetKalla ?? "";
+    let nextIdDoc = draft.identitetDokument ?? "";
+    let nextIdDocFil = draft.identitetDokumentFil ?? null;
+
+    if (sourcePopup.section === "01") {
+      nextIdKalla = cleanedSourceName;
+      nextIdDoc = cleanedDocName;
+      nextIdDocFil = finalDocObj;
+    } else if (sourcePopup.section === "02" && sourcePopup.itemId) {
+      nextHandelser = draft.handelser.map((ev) =>
+        ev.id === sourcePopup.itemId
+          ? {
+              ...ev,
+              kalla: cleanedSourceName,
+              kallaVal: cleanedSourceName,
+              dokument: cleanedDocName,
+              dokumentFil: finalDocObj,
+            }
+          : ev
+      );
+    } else if (sourcePopup.section === "03" && sourcePopup.itemId) {
+      nextBostader = draft.bostader.map((b) =>
+        b.id === sourcePopup.itemId
+          ? {
+              ...b,
+              kalla: cleanedSourceName,
+              dokument: cleanedDocName,
+              dokumentFil: finalDocObj,
+            }
+          : b
+      );
+    } else if (sourcePopup.section === "04" && sourcePopup.itemId) {
+      nextRelationer = draft.relationer.map((rel) =>
+        rel.id === sourcePopup.itemId
+          ? {
+              ...rel,
+              kalla: cleanedSourceName,
+              dokument: cleanedDocName,
+              dokumentFil: finalDocObj,
+            }
+          : rel
+      );
+    }
+
+    const shouldAppendToKallor = Boolean(
+      popupNamn.trim() ||
+        popupRef.trim() ||
+        cleanedDocName ||
+        popupCitat.trim()
+    );
+
+    setDraft({
+      ...draft,
+      identitetKalla: nextIdKalla,
+      identitetDokument: nextIdDoc,
+      identitetDokumentFil: nextIdDocFil,
+      handelser: nextHandelser,
+      bostader: nextBostader,
+      relationer: nextRelationer,
+      kallor: shouldAppendToKallor ? [...draft.kallor, newRow] : draft.kallor,
+      logg: [
+        {
+          id: `log-${Date.now()}`,
+          tid: stamp,
+          aktor: draft.ansvarig || "JN",
+          text: `Källa/dokument uppdaterat för ${sourcePopup.title}: ${cleanedSourceName}`,
+        },
+        ...draft.logg,
+      ],
+    });
+
+    setStatusMsg(`Sparade källa & dokument för ${sourcePopup.title}`);
+    closeSourcePopup();
   };
 
   const applyIdentityChange = (patch: Partial<ExtendedAktRecord>) => {
@@ -765,7 +1053,10 @@ export default function PersonsClient({
           franDatum: "",
           tillDatum: "",
           datumtyp: "Exakt",
+          adress: "",
           ort: "",
+          forsamling: "",
+          lan: "",
           kalla: "",
           kallaVal: "",
           dokument: "",
@@ -812,6 +1103,7 @@ export default function PersonsClient({
           id: `rel-${Date.now()}`,
           roll: "Mamma",
           person: "",
+          personId: null,
           typ: "Biologisk",
           ar: "",
           kalla: "",
@@ -830,11 +1122,19 @@ export default function PersonsClient({
 
     const chosenName = getPersonLabel(chosenPerson);
     const chosenSn = cleanSnCode(chosenPerson.personId, chosenPerson.id);
+    const fullLabel = `${chosenName} (${chosenSn})`;
 
     setDraft({
       ...draft,
       relationer: draft.relationer.map((x) =>
-        x.id === relId ? { ...x, person: chosenName, kalla: chosenSn } : x
+        x.id === relId
+          ? {
+              ...x,
+              person: fullLabel,
+              personId: chosenPerson.id,
+              kalla: chosenSn,
+            }
+          : x
       ),
     });
     setStatusMsg(`Kopplade ${chosenName} (${chosenSn})`);
@@ -843,7 +1143,7 @@ export default function PersonsClient({
   const addSource = () => {
     if (!draft || !srcNamn.trim()) return;
     const stamp = nowStamp();
-    const row: SourceRow & { dokumentFil?: StoredDoc | null } = {
+    const row: ExtendedSourceRow = {
       id: `src-${Date.now()}`,
       namn: srcNamn.trim(),
       typ: srcTyp,
@@ -852,6 +1152,7 @@ export default function PersonsClient({
       dokumentFil: srcFilData,
       atkomst: srcDatum || todayStr(),
       citat: srcCitat.trim(),
+      kortlank: createShortLinkCode(),
     };
     setDraft({
       ...draft,
@@ -980,13 +1281,7 @@ export default function PersonsClient({
   };
 
   const cardLabelStyle: React.CSSProperties = {};
-
   const cardHeadingStyle: React.CSSProperties = {};
-
-  const inlineFieldLabelStyle: React.CSSProperties = {
-    fontSize: "12px",
-    whiteSpace: "nowrap",
-  };
 
   const thickControlStyle: React.CSSProperties = {
     width: "100%",
@@ -1014,41 +1309,63 @@ export default function PersonsClient({
     margin: "4px 0",
   };
 
-  const renderDocPicker = (
-    currentDoc: string | undefined,
-    onSaved: (fileName: string, docObj: StoredDoc | null) => void
-  ) => (
-    <label
-      className="pa-btn"
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        minHeight: "38px",
-        padding: "6px 10px",
-        fontSize: "11px",
-        cursor: "pointer",
-        maxWidth: "165px",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
-      }}
-      title={currentDoc || "Välj dokumentfil"}
-    >
-      <input
-        type="file"
-        accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.txt"
-        style={{ display: "none" }}
-        onChange={(e) => handleFileSelected(e.target.files?.[0], onSaved)}
-      />
-      {currentDoc ? `Doc: ${currentDoc}` : "+ Dokument"}
-    </label>
-  );
+  const renderPopupTriggerButton = (
+    ctx: SourcePopupContext,
+    currentSource?: string,
+    currentDoc?: string
+  ) => {
+    const hasAttached = Boolean(currentSource?.trim() || currentDoc?.trim());
+    return (
+      <button
+        type="button"
+        className="pa-btn"
+        style={{
+          height: "38px",
+          fontSize: "11px",
+          whiteSpace: "nowrap",
+          maxWidth: "220px",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+        }}
+        title={
+          hasAttached
+            ? `${currentSource || ""} ${currentDoc ? `(${currentDoc})` : ""}`.trim()
+            : "Öppna källa & dokument"
+        }
+        onClick={() => openSourcePopup(ctx)}
+      >
+        {hasAttached
+          ? `Källa/Doc: ${currentDoc?.trim() || currentSource?.trim()}`
+          : "+ Källa / dokument"}
+      </button>
+    );
+  };
 
   const cleanCardTree = draft ? cleanFieldText(draft.tradNamn) : "";
   const cleanCardClusters = draft
     ? (draft.klusterChips ?? []).map((c) => cleanFieldText(c)).filter(Boolean)
     : [];
+
+  const activeRelationRow = useMemo(
+    () => (relOpenId && draft ? draft.relationer.find((r) => r.id === relOpenId) ?? null : null),
+    [relOpenId, draft]
+  );
+
+  const activeRelationCandidates = useMemo(() => {
+    if (!activeRelationRow || !draft) return [];
+    const candidates = records.filter((r) => r.id !== draft.id);
+    const rawQuery = relSearch[activeRelationRow.id] ?? activeRelationRow.person ?? "";
+    const q = rawQuery.trim().toLowerCase();
+    return (
+      q
+        ? candidates.filter((r) => {
+            const lbl = getPersonLabel(r).toLowerCase();
+            const sn = cleanSnCode(r.personId, r.id).toLowerCase();
+            return lbl.includes(q) || sn.includes(q);
+          })
+        : candidates
+    ).slice(0, MAX_DROPDOWN_ITEMS);
+  }, [activeRelationRow, draft, records, relSearch]);
 
   return (
     <>
@@ -1062,6 +1379,13 @@ export default function PersonsClient({
             margin: 0 !important;
             padding: 0 !important;
           }
+        }
+        .pa-table-wrap,
+        .pa-table-wrap table,
+        .pa-table-wrap tbody,
+        .pa-table-wrap tr,
+        .pa-table-wrap td {
+          overflow: visible !important;
         }
       `}</style>
 
@@ -1410,7 +1734,10 @@ export default function PersonsClient({
                             {[
                               span,
                               ev.datumtyp,
+                              ev.adress,
                               ev.ort,
+                              ev.forsamling,
+                              ev.lan,
                               ev.personKoppling ? `Person: ${ev.personKoppling}` : "",
                               ev.ovrigtInfo ? `Övrigt: ${ev.ovrigtInfo}` : "",
                               ev.konfidens,
@@ -1483,6 +1810,7 @@ export default function PersonsClient({
                             src.referens !== "—" ? src.referens : "",
                             src.dokument !== "— ingen fil" ? src.dokument : "",
                             src.atkomst,
+                            src.kortlank ? `Länk: ${src.kortlank}` : "",
                             src.citat ? `Citat: ${src.citat}` : "",
                           ]
                             .filter(Boolean)
@@ -1527,6 +1855,7 @@ export default function PersonsClient({
       ) : (
         draft && (
           <div style={{ maxWidth: "1180px", margin: "20px auto", padding: "0 16px" }}>
+            {/* 01 IDENTITET */}
             <section className="pa-section">
               <div className="pa-section-head">
                 <div className="pa-section-num">01</div>
@@ -1609,7 +1938,6 @@ export default function PersonsClient({
                     value={draft.altnamn}
                     onChange={(e) => setDraft({ ...draft, altnamn: e.target.value })}
                   />
-                  <div className="pa-hint">Separera med semikolon.</div>
                 </div>
                 <div style={fieldBoxStyle}>
                   <label htmlFor="kon" style={cardLabelStyle}>
@@ -1685,59 +2013,28 @@ export default function PersonsClient({
                   />
                 </div>
                 <div style={fieldBoxStyle}>
-                  <label htmlFor="id-kalla" style={cardLabelStyle}>
-                    Källa / dokument (Identitet)
-                  </label>
-                  <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                    <input
-                      id="id-kalla"
-                      style={{ ...thickControlStyle, flex: 1 }}
-                      type="text"
-                      autoComplete="off"
-                      value={draft.identitetKalla ?? ""}
-                      placeholder="Källa för identitet"
-                      onChange={(e) =>
-                        setDraft({ ...draft, identitetKalla: e.target.value })
-                      }
-                    />
-                    <input
-                      ref={idFileInputRef}
-                      type="file"
-                      accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.txt"
-                      style={{ display: "none" }}
-                      onChange={(e) =>
-                        handleFileSelected(e.target.files?.[0], (docName, docObj) =>
-                          setDraft({
-                            ...draft,
-                            identitetDokument: docName,
-                            identitetDokumentFil: docObj,
-                          })
-                        )
-                      }
-                    />
-                    <button
-                      type="button"
-                      className="pa-btn"
-                      style={{ height: "38px", fontSize: "11px", whiteSpace: "nowrap" }}
-                      onClick={() => idFileInputRef.current?.click()}
-                    >
-                      {draft.identitetDokument
-                        ? `Doc: ${draft.identitetDokument}`
-                        : "+ Dokument"}
-                    </button>
-                  </div>
+                  <label style={cardLabelStyle}>Belägg (01 Identitet)</label>
+                  {renderPopupTriggerButton(
+                    { section: "01", title: "Identitet" },
+                    draft.identitetKalla,
+                    draft.identitetDokument
+                  )}
                 </div>
               </div>
             </section>
 
+            {/* 02 LIVSHÄNDELSER */}
             <section className="pa-section">
               <div className="pa-section-head">
                 <div className="pa-section-num">02</div>
                 <h2 className="pa-section-title">Livshändelser</h2>
               </div>
               <p className="pa-section-desc">
-                Välj typ i rullistan (eller Övrigt för egen typ) och ange datum (ÅÅÅÅ-MM-DD eller ÅÅÅÅ). Sorteras automatiskt i datumordning.
-              </p>
+  Välj typ i rullistan (eller Övrigt för egen typ) och ange datum (ÅÅÅÅ-MM-DD eller ÅÅÅÅ). Sorteras automatiskt i datumordning.
+  <strong style={{ display: "block", marginTop: "6px", color: "#111827" }}>
+    Kopplad person måste ha en befintlig personakt på listan.
+  </strong>
+</p>
 
               <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
                 {draft.handelser.map((ev, evIdx) => {
@@ -1748,15 +2045,7 @@ export default function PersonsClient({
                     !isPreset;
                   const dropdownValue = isOther ? "Övrigt" : ev.typ;
                   const customTextValue = ev.egenTyp ?? (!isPreset ? ev.typ : "");
-                  const matchedSource = draft.kallor.some((k) => k.namn === ev.kalla);
-                  const sourceSelectVal =
-                    ev.kallaVal === "__custom__"
-                      ? "__custom__"
-                      : matchedSource
-                      ? ev.kalla
-                      : ev.kalla
-                      ? "__custom__"
-                      : "";
+                  const tillDisabled = isBirthOrDeathEvent(ev);
 
                   const linkCandidates = records.filter((r) => r.id !== draft.id);
                   const rawLinkQuery = evLinkSearch[ev.id] ?? ev.personKoppling ?? "";
@@ -1775,7 +2064,7 @@ export default function PersonsClient({
                   return (
                     <React.Fragment key={ev.id}>
                       {evIdx > 0 && <hr style={itemDividerStyle} />}
-                      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                         <div className="pa-table-wrap">
                           <table className="pa-table">
                             <thead>
@@ -1784,9 +2073,8 @@ export default function PersonsClient({
                                 <th>Datum</th>
                                 <th>Till</th>
                                 <th>Datumtyp</th>
-                                <th>Källa</th>
-                                <th>Dokument</th>
                                 <th>Konfidens</th>
+                                <th>Källa &amp; doc</th>
                                 <th />
                               </tr>
                             </thead>
@@ -1800,19 +2088,25 @@ export default function PersonsClient({
                                       const nextVal = e.target.value;
                                       setDraft({
                                         ...draft,
-                                        handelser: draft.handelser.map((x) =>
-                                          x.id === ev.id
-                                            ? {
-                                                ...x,
-                                                typ:
-                                                  nextVal === "Övrigt"
-                                                    ? customTextValue.trim() || "Övrigt"
-                                                    : nextVal,
-                                                egenTyp:
-                                                  nextVal === "Övrigt" ? customTextValue : "",
-                                              }
-                                            : x
-                                        ),
+                                        handelser: draft.handelser.map((x) => {
+                                          if (x.id !== ev.id) return x;
+                                          const nextTyp =
+                                            nextVal === "Övrigt"
+                                              ? customTextValue.trim() || "Övrigt"
+                                              : nextVal;
+                                          const nextEgen =
+                                            nextVal === "Övrigt" ? customTextValue : "";
+                                          const lockTill = isBirthOrDeathEvent({
+                                            typ: nextTyp,
+                                            egenTyp: nextEgen,
+                                          });
+                                          return {
+                                            ...x,
+                                            typ: nextTyp,
+                                            egenTyp: nextEgen,
+                                            tillDatum: lockTill ? "" : x.tillDatum,
+                                          };
+                                        }),
                                       });
                                     }}
                                   >
@@ -1860,11 +2154,20 @@ export default function PersonsClient({
                                 <td style={{ borderBottom: "none" }}>
                                   <input
                                     type="text"
-                                    style={thickControlStyle}
+                                    style={{
+                                      ...thickControlStyle,
+                                      opacity: tillDisabled ? 0.5 : 1,
+                                      cursor: tillDisabled ? "not-allowed" : "text",
+                                      backgroundColor: tillDisabled ? "#f3f4f6" : undefined,
+                                    }}
                                     autoComplete="off"
-                                    value={ev.tillDatum ?? ""}
-                                    placeholder="ÅÅÅÅ-MM-DD"
-                                    onChange={(e) =>
+                                    disabled={tillDisabled}
+                                    readOnly={tillDisabled}
+                                    aria-disabled={tillDisabled}
+                                    value={tillDisabled ? "" : ev.tillDatum ?? ""}
+                                    placeholder={tillDisabled ? "Ej tillämpligt" : "ÅÅÅÅ-MM-DD"}
+                                    onChange={(e) => {
+                                      if (tillDisabled) return;
                                       setDraft({
                                         ...draft,
                                         handelser: draft.handelser.map((x) =>
@@ -1872,8 +2175,8 @@ export default function PersonsClient({
                                             ? { ...x, tillDatum: e.target.value }
                                             : x
                                         ),
-                                      })
-                                    }
+                                      });
+                                    }}
                                   />
                                 </td>
                                 <td style={{ borderBottom: "none" }}>
@@ -1898,76 +2201,6 @@ export default function PersonsClient({
                                   </select>
                                 </td>
                                 <td style={{ borderBottom: "none" }}>
-                                  <div
-                                    style={{
-                                      display: "flex",
-                                      flexDirection: "column",
-                                      gap: "6px",
-                                    }}
-                                  >
-                                    <select
-                                      style={thickControlStyle}
-                                      value={sourceSelectVal}
-                                      onChange={(e) => {
-                                        const picked = e.target.value;
-                                        setDraft({
-                                          ...draft,
-                                          handelser: draft.handelser.map((x) =>
-                                            x.id === ev.id
-                                              ? {
-                                                  ...x,
-                                                  kallaVal: picked,
-                                                  kalla: picked === "__custom__" ? "" : picked,
-                                                }
-                                              : x
-                                          ),
-                                        });
-                                      }}
-                                    >
-                                      <option value="">Ingen källa vald</option>
-                                      {draft.kallor
-                                        .slice(0, MAX_DROPDOWN_ITEMS)
-                                        .map((k) => (
-                                          <option key={k.id} value={k.namn}>
-                                            {k.namn}
-                                          </option>
-                                        ))}
-                                      <option value="__custom__">Skriv egen källa…</option>
-                                    </select>
-                                    {sourceSelectVal === "__custom__" && (
-                                      <input
-                                        style={thickControlStyle}
-                                        type="text"
-                                        autoComplete="off"
-                                        value={ev.kalla}
-                                        placeholder="Skriv källa..."
-                                        onChange={(e) =>
-                                          setDraft({
-                                            ...draft,
-                                            handelser: draft.handelser.map((x) =>
-                                              x.id === ev.id
-                                                ? { ...x, kalla: e.target.value }
-                                                : x
-                                            ),
-                                          })
-                                        }
-                                      />
-                                    )}
-                                  </div>
-                                </td>
-                                <td style={{ borderBottom: "none" }}>
-                                  {renderDocPicker(ev.dokument, (fileName, docObj) =>
-                                    setDraft({
-                                      ...draft,
-                                      handelser: draft.handelser.map((x) =>
-                                        x.id === ev.id
-                                          ? { ...x, dokument: fileName, dokumentFil: docObj }
-                                          : x
-                                      ),
-                                    })
-                                  )}
-                                </td>
-                                <td style={{ borderBottom: "none" }}>
                                   <select
                                     style={thickControlStyle}
                                     value={ev.konfidens}
@@ -1986,6 +2219,17 @@ export default function PersonsClient({
                                     <option>Trolig</option>
                                     <option>Möjlig</option>
                                   </select>
+                                </td>
+                                <td style={{ borderBottom: "none" }}>
+                                  {renderPopupTriggerButton(
+                                    {
+                                      section: "02",
+                                      itemId: ev.id,
+                                      title: `Händelse: ${ev.typ || "Händelse"}`,
+                                    },
+                                    ev.kalla,
+                                    ev.dokument
+                                  )}
                                 </td>
                                 <td style={{ borderBottom: "none" }}>
                                   <button
@@ -2008,29 +2252,32 @@ export default function PersonsClient({
                           </table>
                         </div>
 
-                        <div
-                          style={{
-                            display: "grid",
-                            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                            gap: "12px",
-                            alignItems: "center",
-                          }}
-                        >
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: "8px",
-                              minWidth: 0,
-                            }}
-                          >
-                            <span style={inlineFieldLabelStyle}>Ort / församling:</span>
+                        {/* Platsfält som i bostad (etiketter ovanför fälten) */}
+                        <div style={cardGridStyle}>
+                          <div style={fieldBoxStyle}>
+                            <label style={cardLabelStyle}>Adress / gård / torp</label>
                             <input
                               style={thickControlStyle}
                               type="text"
                               autoComplete="off"
-                              value={ev.ort}
-                              placeholder="Fritext för ort eller församling..."
+                              value={ev.adress ?? ""}
+                              onChange={(e) =>
+                                setDraft({
+                                  ...draft,
+                                  handelser: draft.handelser.map((x) =>
+                                    x.id === ev.id ? { ...x, adress: e.target.value } : x
+                                  ),
+                                })
+                              }
+                            />
+                          </div>
+                          <div style={fieldBoxStyle}>
+                            <label style={cardLabelStyle}>Ort / by</label>
+                            <input
+                              style={thickControlStyle}
+                              type="text"
+                              autoComplete="off"
+                              value={ev.ort ?? ""}
                               onChange={(e) =>
                                 setDraft({
                                   ...draft,
@@ -2041,142 +2288,164 @@ export default function PersonsClient({
                               }
                             />
                           </div>
+                          <div style={fieldBoxStyle}>
+                            <label style={cardLabelStyle}>Församling / socken</label>
+                            <input
+                              style={thickControlStyle}
+                              type="text"
+                              autoComplete="off"
+                              value={ev.forsamling ?? ""}
+                              onChange={(e) =>
+                                setDraft({
+                                  ...draft,
+                                  handelser: draft.handelser.map((x) =>
+                                    x.id === ev.id
+                                      ? { ...x, forsamling: e.target.value }
+                                      : x
+                                  ),
+                                })
+                              }
+                            />
+                          </div>
+                          <div style={fieldBoxStyle}>
+                            <label style={cardLabelStyle}>Län / landskap</label>
+                            <input
+                              style={thickControlStyle}
+                              type="text"
+                              autoComplete="off"
+                              value={ev.lan ?? ""}
+                              onChange={(e) =>
+                                setDraft({
+                                  ...draft,
+                                  handelser: draft.handelser.map((x) =>
+                                    x.id === ev.id ? { ...x, lan: e.target.value } : x
+                                  ),
+                                })
+                              }
+                            />
+                          </div>
+                        </div>
 
-                          <div
-                            style={{
-                              position: "relative",
-                              display: "flex",
-                              alignItems: "center",
-                              gap: "8px",
-                              minWidth: 0,
-                            }}
-                          >
-                            <span style={inlineFieldLabelStyle}>Koppla person:</span>
-                            <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
-                              <input
-                                style={thickControlStyle}
-                                type="text"
-                                autoComplete="off"
-                                value={rawLinkQuery}
-                                placeholder="Sök personakt eller SN-nummer..."
-                                onFocus={() => setEvLinkOpenId(ev.id)}
-                                onBlur={() => {
-                                  setTimeout(() => {
-                                    setEvLinkOpenId((curr) =>
-                                      curr === ev.id ? null : curr
+                        {/* Undre rad med etiketter ovanför fälten */}
+                        <div style={cardGridStyle}>
+                          <div style={{ ...fieldBoxStyle, position: "relative" }}>
+                            <label style={cardLabelStyle}>Koppla person</label>
+                            <input
+                              style={thickControlStyle}
+                              type="text"
+                              autoComplete="off"
+                              value={rawLinkQuery}
+                              placeholder="Sök personakt eller SN-nummer..."
+                              onFocus={() => setEvLinkOpenId(ev.id)}
+                              onBlur={() => {
+                                setTimeout(() => {
+                                  setEvLinkOpenId((curr) =>
+                                    curr === ev.id ? null : curr
+                                  );
+                                }, 150);
+                              }}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setEvLinkSearch((prev) => ({ ...prev, [ev.id]: val }));
+                                setEvLinkOpenId(ev.id);
+                                setDraft({
+                                  ...draft,
+                                  handelser: draft.handelser.map((x) =>
+                                    x.id === ev.id
+                                      ? {
+                                          ...x,
+                                          personKoppling: val,
+                                          personKopplingId: val.trim()
+                                            ? x.personKopplingId ?? null
+                                            : null,
+                                        }
+                                      : x
+                                  ),
+                                });
+                              }}
+                            />
+                            {isLinkOpen && (
+                              <div
+                                style={{
+                                  position: "absolute",
+                                  top: "64px",
+                                  left: 0,
+                                  right: 0,
+                                  backgroundColor: "#ffffff",
+                                  border: "1px solid #d1d5db",
+                                  borderTop: "none",
+                                  borderRadius: "0 0 6px 6px",
+                                  boxShadow: "0 8px 20px rgba(0,0,0,0.12)",
+                                  zIndex: 30,
+                                  maxHeight: "240px",
+                                  overflowY: "auto",
+                                }}
+                              >
+                                {filteredLinkCandidates.length > 0 ? (
+                                  filteredLinkCandidates.map((r) => {
+                                    const lbl = getPersonLabel(r);
+                                    const sn = cleanSnCode(r.personId, r.id);
+                                    const fullLabel = `${lbl} (${sn})`;
+                                    return (
+                                      <button
+                                        key={r.id}
+                                        type="button"
+                                        onMouseDown={(e) => {
+                                          e.preventDefault();
+                                          setDraft({
+                                            ...draft,
+                                            handelser: draft.handelser.map((x) =>
+                                              x.id === ev.id
+                                                ? {
+                                                    ...x,
+                                                    personKoppling: fullLabel,
+                                                    personKopplingId: r.id,
+                                                  }
+                                                : x
+                                            ),
+                                          });
+                                          setEvLinkSearch((prev) => ({
+                                            ...prev,
+                                            [ev.id]: fullLabel,
+                                          }));
+                                          setEvLinkOpenId(null);
+                                        }}
+                                        style={{
+                                          display: "flex",
+                                          justifyContent: "space-between",
+                                          alignItems: "center",
+                                          width: "100%",
+                                          padding: "7px 10px",
+                                          border: "none",
+                                          borderBottom: "1px solid #f3f4f6",
+                                          backgroundColor: "#ffffff",
+                                          textAlign: "left",
+                                          cursor: "pointer",
+                                          fontSize: "12px",
+                                        }}
+                                      >
+                                        <span>{lbl}</span>
+                                        <span className="pa-mono pa-muted">{sn}</span>
+                                      </button>
                                     );
-                                  }, 150);
-                                }}
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  setEvLinkSearch((prev) => ({ ...prev, [ev.id]: val }));
-                                  setEvLinkOpenId(ev.id);
-                                  setDraft({
-                                    ...draft,
-                                    handelser: draft.handelser.map((x) =>
-                                      x.id === ev.id
-                                        ? {
-                                            ...x,
-                                            personKoppling: val,
-                                            personKopplingId: val.trim()
-                                              ? x.personKopplingId ?? null
-                                              : null,
-                                          }
-                                        : x
-                                    ),
-                                  });
-                                }}
-                              />
-                              {isLinkOpen && (
-                                <div
-                                  style={{
-                                    position: "absolute",
-                                    top: "38px",
-                                    left: 0,
-                                    right: 0,
-                                    backgroundColor: "#ffffff",
-                                    border: "1px solid #d1d5db",
-                                    borderTop: "none",
-                                    borderRadius: "0 0 6px 6px",
-                                    boxShadow: "0 8px 20px rgba(0,0,0,0.12)",
-                                    zIndex: 30,
-                                    maxHeight: "240px",
-                                    overflowY: "auto",
-                                  }}
-                                >
-                                  {filteredLinkCandidates.length > 0 ? (
-                                    filteredLinkCandidates.map((r) => {
-                                      const lbl = getPersonLabel(r);
-                                      const sn = cleanSnCode(r.personId, r.id);
-                                      const fullLabel = `${lbl} (${sn})`;
-                                      return (
-                                        <button
-                                          key={r.id}
-                                          type="button"
-                                          onMouseDown={(e) => {
-                                            e.preventDefault();
-                                            setDraft({
-                                              ...draft,
-                                              handelser: draft.handelser.map((x) =>
-                                                x.id === ev.id
-                                                  ? {
-                                                      ...x,
-                                                      personKoppling: fullLabel,
-                                                      personKopplingId: r.id,
-                                                    }
-                                                  : x
-                                              ),
-                                            });
-                                            setEvLinkSearch((prev) => ({
-                                              ...prev,
-                                              [ev.id]: fullLabel,
-                                            }));
-                                            setEvLinkOpenId(null);
-                                          }}
-                                          style={{
-                                            display: "flex",
-                                            justifyContent: "space-between",
-                                            alignItems: "center",
-                                            width: "100%",
-                                            padding: "7px 10px",
-                                            border: "none",
-                                            borderBottom: "1px solid #f3f4f6",
-                                            backgroundColor: "#ffffff",
-                                            textAlign: "left",
-                                            cursor: "pointer",
-                                            fontSize: "12px",
-                                          }}
-                                        >
-                                          <span>{lbl}</span>
-                                          <span className="pa-mono pa-muted">{sn}</span>
-                                        </button>
-                                      );
-                                    })
-                                  ) : (
-                                    <div
-                                      style={{
-                                        padding: "8px 10px",
-                                        fontSize: "12px",
-                                        color: "#6b7280",
-                                      }}
-                                    >
-                                      Ingen befintlig personakt matchar
-                                    </div>
-                                  )}
-                                </div>
-                              )}
-                            </div>
+                                  })
+                                ) : (
+                                  <div
+                                    style={{
+                                      padding: "8px 10px",
+                                      fontSize: "12px",
+                                      color: "#6b7280",
+                                    }}
+                                  >
+                                    Ingen befintlig personakt matchar
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </div>
 
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: "8px",
-                              minWidth: 0,
-                            }}
-                          >
-                            <span style={inlineFieldLabelStyle}>Övrigt:</span>
+                          <div style={fieldBoxStyle}>
+                            <label style={cardLabelStyle}>Övrigt</label>
                             <input
                               style={thickControlStyle}
                               type="text"
@@ -2197,15 +2466,8 @@ export default function PersonsClient({
                           </div>
 
                           {isOther && (
-                            <div
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "8px",
-                                minWidth: 0,
-                              }}
-                            >
-                              <span style={inlineFieldLabelStyle}>Egen typ:</span>
+                            <div style={fieldBoxStyle}>
+                              <label style={cardLabelStyle}>Egen typ</label>
                               <input
                                 style={thickControlStyle}
                                 type="text"
@@ -2216,15 +2478,20 @@ export default function PersonsClient({
                                   const customVal = e.target.value;
                                   setDraft({
                                     ...draft,
-                                    handelser: draft.handelser.map((x) =>
-                                      x.id === ev.id
-                                        ? {
-                                            ...x,
-                                            egenTyp: customVal,
-                                            typ: customVal.trim() || "Övrigt",
-                                          }
-                                        : x
-                                    ),
+                                    handelser: draft.handelser.map((x) => {
+                                      if (x.id !== ev.id) return x;
+                                      const nextTyp = customVal.trim() || "Övrigt";
+                                      const lockTill = isBirthOrDeathEvent({
+                                        typ: nextTyp,
+                                        egenTyp: customVal,
+                                      });
+                                      return {
+                                        ...x,
+                                        egenTyp: customVal,
+                                        typ: nextTyp,
+                                        tillDatum: lockTill ? "" : x.tillDatum,
+                                      };
+                                    }),
                                   });
                                 }}
                               />
@@ -2244,6 +2511,7 @@ export default function PersonsClient({
               </div>
             </section>
 
+            {/* 03 BOENDE */}
             <section className="pa-section">
               <div className="pa-section-head">
                 <div className="pa-section-num">03</div>
@@ -2385,83 +2653,66 @@ export default function PersonsClient({
                             }
                           />
                         </div>
+
+                        {/* Medboende direkt efter Län / landskap + knapp bredvid utan egen underrubrik */}
                         <div style={fieldBoxStyle}>
-                          <label style={cardLabelStyle}>Källa &amp; dokument</label>
-                          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                            <input
-                              style={{ ...thickControlStyle, flex: 1 }}
-                              type="text"
-                              autoComplete="off"
-                              value={b.kalla}
-                              placeholder="Källa"
-                              onChange={(e) =>
-                                setDraft({
-                                  ...draft,
-                                  bostader: draft.bostader.map((x) =>
-                                    x.id === b.id ? { ...x, kalla: e.target.value } : x
-                                  ),
-                                })
-                              }
-                            />
-                            {renderDocPicker(b.dokument, (fileName, docObj) =>
-                              setDraft({
-                                ...draft,
-                                bostader: draft.bostader.map((x) =>
-                                  x.id === b.id
-                                    ? { ...x, dokument: fileName, dokumentFil: docObj }
-                                    : x
-                                ),
-                              })
+                          <label style={cardLabelStyle}>Medboende</label>
+                          <div
+                            style={{
+                              display: "flex",
+                              flexWrap: "wrap",
+                              gap: "8px",
+                              alignItems: "center",
+                              minHeight: "38px",
+                            }}
+                          >
+                            {b.medboende.map((m, i) => (
+                              <span key={`${b.id}-m-${i}`} className="pa-chip">
+                                {m}
+                              </span>
+                            ))}
+                            {editingResidentId === b.id ? (
+                              <input
+                                style={{ ...thickControlStyle, maxWidth: "160px" }}
+                                type="text"
+                                autoFocus
+                                value={newResidentChip[b.id] ?? ""}
+                                placeholder="Namn..."
+                                onChange={(e) =>
+                                  setNewResidentChip({
+                                    ...newResidentChip,
+                                    [b.id]: e.target.value,
+                                  })
+                                }
+                                onBlur={() => commitResidentChip(b.id)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    commitResidentChip(b.id);
+                                  }
+                                }}
+                              />
+                            ) : (
+                              <button
+                                type="button"
+                                className="pa-btn"
+                                style={{ height: "38px", fontSize: "12px" }}
+                                onClick={() => setEditingResidentId(b.id)}
+                              >
+                                + Medboende
+                              </button>
+                            )}
+                            {renderPopupTriggerButton(
+                              {
+                                section: "03",
+                                itemId: b.id,
+                                title: `Bostad ${String(idx + 1).padStart(2, "0")}`,
+                              },
+                              b.kalla,
+                              b.dokument
                             )}
                           </div>
                         </div>
-                      </div>
-
-                      <div
-                        style={{
-                          marginTop: "10px",
-                          display: "flex",
-                          flexWrap: "wrap",
-                          gap: "8px",
-                          alignItems: "center",
-                        }}
-                      >
-                        {b.medboende.map((m, i) => (
-                          <span key={`${b.id}-m-${i}`} className="pa-chip">
-                            {m}
-                          </span>
-                        ))}
-                        {editingResidentId === b.id ? (
-                          <input
-                            style={{ ...thickControlStyle, maxWidth: "180px" }}
-                            type="text"
-                            autoFocus
-                            value={newResidentChip[b.id] ?? ""}
-                            placeholder="Namn..."
-                            onChange={(e) =>
-                              setNewResidentChip({
-                                ...newResidentChip,
-                                [b.id]: e.target.value,
-                              })
-                            }
-                            onBlur={() => commitResidentChip(b.id)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                commitResidentChip(b.id);
-                              }
-                            }}
-                          />
-                        ) : (
-                          <button
-                            type="button"
-                            className="pa-btn"
-                            style={{ height: "34px", fontSize: "12px" }}
-                            onClick={() => setEditingResidentId(b.id)}
-                          >
-                            + Medboende
-                          </button>
-                        )}
                       </div>
                     </div>
                   </React.Fragment>
@@ -2475,14 +2726,18 @@ export default function PersonsClient({
               </div>
             </section>
 
+            {/* 04 RELATIONER */}
             <section className="pa-section">
               <div className="pa-section-head">
                 <div className="pa-section-num">04</div>
                 <h2 className="pa-section-title">Relationer</h2>
               </div>
               <p className="pa-section-desc">
-                Föräldrar samt dotter och son i akten. Syskon hanteras via gemensamma föräldrar.
-              </p>
+  Föräldrar samt dotter och son i akten. Syskon hanteras via gemensamma föräldrar.
+  <strong style={{ display: "block", marginTop: "6px", color: "#111827" }}>
+    Kopplad person måste ha en befintlig personakt på listan.
+  </strong>
+</p>
 
               <div className="pa-table-wrap">
                 <table className="pa-table">
@@ -2491,7 +2746,7 @@ export default function PersonsClient({
                       <th>Roll</th>
                       <th colSpan={2}>Personakt (sök &amp; välj befintlig)</th>
                       <th>Typ</th>
-                      <th>Källa &amp; dokument</th>
+                      <th>Källa &amp; doc</th>
                       <th />
                     </tr>
                   </thead>
@@ -2500,19 +2755,7 @@ export default function PersonsClient({
                       const isLegacyRole = !(ROLE_OPTIONS as readonly string[]).includes(
                         rel.roll
                       );
-                      const candidates = records.filter((r) => r.id !== draft.id);
                       const rawQuery = relSearch[rel.id] ?? rel.person ?? "";
-                      const q = rawQuery.trim().toLowerCase();
-                      const filtered = (
-                        q
-                          ? candidates.filter((r) => {
-                              const lbl = getPersonLabel(r).toLowerCase();
-                              const sn = cleanSnCode(r.personId, r.id).toLowerCase();
-                              return lbl.includes(q) || sn.includes(q);
-                            })
-                          : candidates
-                      ).slice(0, MAX_DROPDOWN_ITEMS);
-                      const isOpen = relOpenId === rel.id;
 
                       return (
                         <tr key={rel.id}>
@@ -2539,105 +2782,56 @@ export default function PersonsClient({
                               ))}
                             </select>
                           </td>
-                          <td colSpan={2}>
-                            <div style={{ position: "relative" }}>
-                              <input
-                                style={thickControlStyle}
-                                type="text"
-                                autoComplete="off"
-                                value={rawQuery}
-                                placeholder="Sök befintlig personakt..."
-                                onFocus={() => setRelOpenId(rel.id)}
-                                onBlur={() => {
-                                  setTimeout(() => {
-                                    setRelOpenId((curr) =>
-                                      curr === rel.id ? null : curr
-                                    );
-                                  }, 150);
-                                }}
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  setRelSearch((prev) => ({ ...prev, [rel.id]: val }));
-                                  setRelOpenId(rel.id);
-                                  if (!val.trim()) {
-                                    setDraft({
-                                      ...draft,
-                                      relationer: draft.relationer.map((x) =>
-                                        x.id === rel.id
-                                          ? { ...x, person: "", kalla: "" }
-                                          : x
-                                      ),
-                                    });
-                                  }
-                                }}
-                              />
-                              {isOpen && (
-                                <div
-                                  style={{
-                                    position: "absolute",
-                                    top: "38px",
-                                    left: 0,
-                                    right: 0,
-                                    backgroundColor: "#ffffff",
-                                    border: "1px solid #d1d5db",
-                                    borderTop: "none",
-                                    borderRadius: "0 0 6px 6px",
-                                    boxShadow: "0 8px 20px rgba(0,0,0,0.12)",
-                                    zIndex: 30,
-                                    maxHeight: "240px",
-                                    overflowY: "auto",
-                                  }}
-                                >
-                                  {filtered.length > 0 ? (
-                                    filtered.map((r) => {
-                                      const lbl = getPersonLabel(r);
-                                      const sn = cleanSnCode(r.personId, r.id);
-                                      return (
-                                        <button
-                                          key={r.id}
-                                          type="button"
-                                          onMouseDown={(e) => {
-                                            e.preventDefault();
-                                            handleLinkExistingPerson(rel.id, String(r.id));
-                                            setRelSearch((prev) => ({
-                                              ...prev,
-                                              [rel.id]: `${lbl} (${sn})`,
-                                            }));
-                                            setRelOpenId(null);
-                                          }}
-                                          style={{
-                                            display: "flex",
-                                            justifyContent: "space-between",
-                                            alignItems: "center",
-                                            width: "100%",
-                                            padding: "7px 10px",
-                                            border: "none",
-                                            borderBottom: "1px solid #f3f4f6",
-                                            backgroundColor: "#ffffff",
-                                            textAlign: "left",
-                                            cursor: "pointer",
-                                            fontSize: "12px",
-                                          }}
-                                        >
-                                          <span>{lbl}</span>
-                                          <span className="pa-mono pa-muted">{sn}</span>
-                                        </button>
-                                      );
-                                    })
-                                  ) : (
-                                    <div
-                                      style={{
-                                        padding: "8px 10px",
-                                        fontSize: "12px",
-                                        color: "#6b7280",
-                                      }}
-                                    >
-                                      Ingen befintlig personakt matchar
-                                    </div>
-                                  )}
-                                </div>
-                              )}
-                            </div>
+                          <td colSpan={2} data-rel-anchor={rel.id}>
+                            <input
+                              style={thickControlStyle}
+                              type="text"
+                              autoComplete="off"
+                              value={rawQuery}
+                              placeholder="Sök befintlig personakt..."
+                              onFocus={() => setRelOpenId(rel.id)}
+                              onBlur={() => {
+                                setTimeout(() => {
+                                  setRelOpenId((curr) =>
+                                    curr === rel.id ? null : curr
+                                  );
+                                }, 150);
+                              }}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setRelSearch((prev) => ({ ...prev, [rel.id]: val }));
+                                setRelOpenId(rel.id);
+                                if (!val.trim()) {
+                                  setDraft({
+                                    ...draft,
+                                    relationer: draft.relationer.map((x) =>
+                                      x.id === rel.id
+                                        ? { ...x, person: "", personId: null, kalla: "" }
+                                        : x
+                                    ),
+                                  });
+                                } else {
+                                  const exactMatch = records.find((r) => {
+                                    const lbl = getPersonLabel(r).toLowerCase();
+                                    const sn = cleanSnCode(r.personId, r.id).toLowerCase();
+                                    const q = val.trim().toLowerCase();
+                                    return q === lbl || q === sn || q === `${lbl} (${sn})`;
+                                  });
+                                  setDraft({
+                                    ...draft,
+                                    relationer: draft.relationer.map((x) =>
+                                      x.id === rel.id
+                                        ? {
+                                            ...x,
+                                            person: val,
+                                            personId: exactMatch ? exactMatch.id : null,
+                                          }
+                                        : x
+                                    ),
+                                  });
+                                }
+                              }}
+                            />
                           </td>
                           <td>
                             <select
@@ -2659,44 +2853,33 @@ export default function PersonsClient({
                             </select>
                           </td>
                           <td>
-                            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                              <input
-                                style={{ ...thickControlStyle, flex: 1 }}
-                                type="text"
-                                autoComplete="off"
-                                value={rel.kalla}
-                                placeholder="Källa"
-                                onChange={(e) =>
-                                  setDraft({
-                                    ...draft,
-                                    relationer: draft.relationer.map((x) =>
-                                      x.id === rel.id ? { ...x, kalla: e.target.value } : x
-                                    ),
-                                  })
-                                }
-                              />
-                              {renderDocPicker(rel.dokument, (fileName, docObj) =>
-                                setDraft({
-                                  ...draft,
-                                  relationer: draft.relationer.map((x) =>
-                                    x.id === rel.id
-                                      ? { ...x, dokument: fileName, dokumentFil: docObj }
-                                      : x
-                                  ),
-                                })
-                              )}
-                            </div>
+                            {renderPopupTriggerButton(
+                              {
+                                section: "04",
+                                itemId: rel.id,
+                                title: `Relation: ${rel.roll}${rel.person ? ` – ${rel.person}` : ""}`,
+                              },
+                              rel.kalla,
+                              rel.dokument
+                            )}
                           </td>
                           <td>
                             <button
                               type="button"
                               className="pa-btn-ghost"
-                              onClick={() =>
+                              onClick={() => {
+                                setRelSearch((prev) => {
+                                  const next = { ...prev };
+                                  delete next[rel.id];
+                                  return next;
+                                });
                                 setDraft({
                                   ...draft,
-                                  relationer: draft.relationer.filter((x) => x.id !== rel.id),
-                                })
-                              }
+                                  relationer: draft.relationer.filter(
+                                    (x) => x.id !== rel.id
+                                  ),
+                                });
+                              }}
                             >
                               ×
                             </button>
@@ -2715,6 +2898,7 @@ export default function PersonsClient({
               </div>
             </section>
 
+            {/* 05 KÄLLOR & BELÄGG */}
             <section className="pa-section">
               <div className="pa-section-head">
                 <div className="pa-section-num">05</div>
@@ -2822,6 +3006,7 @@ export default function PersonsClient({
                     <li key={k.id}>
                       <b>{k.namn}</b> ({k.typ}) · {k.referens} · {k.atkomst}
                       {k.dokument && k.dokument !== "— ingen fil" ? ` · ${k.dokument}` : ""}
+                      {k.kortlank ? ` · ${k.kortlank}` : ""}
                       {k.citat ? ` · "${k.citat}"` : ""}
                     </li>
                   ))}
@@ -2829,6 +3014,7 @@ export default function PersonsClient({
               )}
             </section>
 
+            {/* 06 DNA-UPPGIFTER & KLUSTER */}
             <section className="pa-section">
               <div className="pa-section-head">
                 <div className="pa-section-num">06</div>
@@ -2959,6 +3145,7 @@ export default function PersonsClient({
               </div>
             </section>
 
+            {/* 07 ANTECKNINGAR & TODO */}
             <section className="pa-section">
               <div className="pa-section-head">
                 <div className="pa-section-num">07</div>
@@ -3036,6 +3223,7 @@ export default function PersonsClient({
               )}
             </section>
 
+            {/* 08 ÄNDRINGSLOGG */}
             <section className="pa-section">
               <div className="pa-section-head">
                 <div className="pa-section-num">08</div>
@@ -3091,6 +3279,7 @@ export default function PersonsClient({
                   type="button"
                   className="pa-btn"
                   style={activeDarkBtnStyle}
+                  disabled={hasInvalidRelationInput}
                   onClick={() => void handleSave()}
                 >
                   Spara personakt
@@ -3099,6 +3288,316 @@ export default function PersonsClient({
             </div>
           </div>
         )
+      )}
+
+      {/* Frikopplad rullgardinsmeny för 04 Relationer */}
+      {activeRelationRow && relDropdownRect && viewMode === "edit" && (
+        <div
+          style={{
+            position: "absolute",
+            top: `${relDropdownRect.top}px`,
+            left: `${relDropdownRect.left}px`,
+            width: `${relDropdownRect.width}px`,
+            backgroundColor: "#ffffff",
+            border: "1px solid #d1d5db",
+            borderTop: "none",
+            borderRadius: "0 0 6px 6px",
+            boxShadow: "0 8px 20px rgba(0,0,0,0.14)",
+            zIndex: 90,
+            maxHeight: "240px",
+            overflowY: "auto",
+          }}
+        >
+          {activeRelationCandidates.length > 0 ? (
+            activeRelationCandidates.map((r) => {
+              const lbl = getPersonLabel(r);
+              const sn = cleanSnCode(r.personId, r.id);
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    handleLinkExistingPerson(activeRelationRow.id, String(r.id));
+                    setRelSearch((prev) => ({
+                      ...prev,
+                      [activeRelationRow.id]: `${lbl} (${sn})`,
+                    }));
+                    setRelOpenId(null);
+                  }}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    width: "100%",
+                    padding: "7px 10px",
+                    border: "none",
+                    borderBottom: "1px solid #f3f4f6",
+                    backgroundColor: "#ffffff",
+                    textAlign: "left",
+                    cursor: "pointer",
+                    fontSize: "12px",
+                  }}
+                >
+                  <span>{lbl}</span>
+                  <span className="pa-mono pa-muted">{sn}</span>
+                </button>
+              );
+            })
+          ) : (
+            <div style={{ padding: "8px 10px", fontSize: "12px", color: "#6b7280" }}>
+              Ingen befintlig personakt matchar
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Standardiserad popup för källa, filuppladdning (dra & släpp + anpassat namn) och kortlänk */}
+      {sourcePopup && (
+        <div
+          className="pa-no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Källa och dokument – ${sourcePopup.title}`}
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(17, 24, 39, 0.45)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "16px",
+            zIndex: 120,
+          }}
+          onClick={closeSourcePopup}
+        >
+          <div
+            style={{
+              width: "100%",
+              maxWidth: "620px",
+              backgroundColor: "#ffffff",
+              borderRadius: "8px",
+              border: "1px solid #d1d5db",
+              boxShadow: "0 20px 45px rgba(0, 0, 0, 0.22)",
+              padding: "20px",
+              display: "flex",
+              flexDirection: "column",
+              gap: "14px",
+              maxHeight: "90vh",
+              overflowY: "auto",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                borderBottom: "1px solid #e5e7eb",
+                paddingBottom: "10px",
+              }}
+            >
+              <div>
+                <div className="pa-mono pa-muted" style={{ fontSize: "11px" }}>
+                  SEKTION {sourcePopup.section} · KÄLLA &amp; DOKUMENT
+                </div>
+                <h3 style={{ margin: "2px 0 0", fontSize: "16px" }}>{sourcePopup.title}</h3>
+              </div>
+              <button
+                type="button"
+                className="pa-btn-ghost"
+                onClick={closeSourcePopup}
+                aria-label="Stäng popup"
+              >
+                ×
+              </button>
+            </div>
+
+            <div style={cardGridStyle}>
+              <div style={fieldBoxStyle}>
+                <label style={cardLabelStyle}>Källnamn</label>
+                <input
+                  style={thickControlStyle}
+                  type="text"
+                  value={popupNamn}
+                  placeholder="T.ex. Födelsebok 1924 / SCB"
+                  onChange={(e) => setPopupNamn(e.target.value)}
+                />
+              </div>
+              <div style={fieldBoxStyle}>
+                <label style={cardLabelStyle}>Typ</label>
+                <select
+                  style={thickControlStyle}
+                  value={popupTyp}
+                  onChange={(e) => setPopupTyp(e.target.value)}
+                >
+                  {SOURCE_TYPE_OPTIONS.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div style={fieldBoxStyle}>
+                <label style={cardLabelStyle}>Arkiv / sidhänvisning</label>
+                <input
+                  style={thickControlStyle}
+                  type="text"
+                  value={popupRef}
+                  placeholder="T.ex. AI:12 s. 45 / GID 1234.56"
+                  onChange={(e) => setPopupRef(e.target.value)}
+                />
+              </div>
+              <div style={fieldBoxStyle}>
+                <label style={cardLabelStyle}>Datum</label>
+                <input
+                  className="pa-mono"
+                  style={thickControlStyle}
+                  type="text"
+                  value={popupDatum}
+                  onChange={(e) => setPopupDatum(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {/* Dra-och-släpp + filuppladdning + anpassat filnamn */}
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDraggingDoc(true);
+              }}
+              onDragLeave={() => setIsDraggingDoc(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsDraggingDoc(false);
+                applyPopupFile(e.dataTransfer.files?.[0]);
+              }}
+              style={{
+                border: isDraggingDoc ? "2px dashed #111827" : "1px dashed #9ca3af",
+                borderRadius: "6px",
+                padding: "12px",
+                backgroundColor: isDraggingDoc ? "#f3f4f6" : "#f9fafb",
+                display: "flex",
+                flexDirection: "column",
+                gap: "10px",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "8px",
+                  flexWrap: "wrap",
+                }}
+              >
+                <span style={{ fontSize: "12px" }}>
+                  Dra och släpp fil här (.pdf, .jpg, .png, .doc, .docx, .txt, max 1,5 MB) eller välj fil:
+                </span>
+                <input
+                  ref={popupFileInputRef}
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.txt"
+                  style={{ display: "none" }}
+                  onChange={(e) => applyPopupFile(e.target.files?.[0])}
+                />
+                <button
+                  type="button"
+                  className="pa-btn"
+                  onClick={() => popupFileInputRef.current?.click()}
+                >
+                  Välj dokumentfil
+                </button>
+              </div>
+
+              <div style={fieldBoxStyle}>
+                <label style={cardLabelStyle}>Anpassat dokumentnamn</label>
+                <input
+                  style={thickControlStyle}
+                  type="text"
+                  value={popupFilNamn}
+                  placeholder="Ange eget namn för dokumentet..."
+                  onChange={(e) => {
+                    const nextName = e.target.value;
+                    setPopupFilNamn(nextName);
+                    if (popupFilData) {
+                      setPopupFilData({ ...popupFilData, name: nextName });
+                    }
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* Kortlänk */}
+            <div style={fieldBoxStyle}>
+              <label style={cardLabelStyle}>Kortlänk</label>
+              <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                <input
+                  className="pa-mono"
+                  style={{ ...thickControlStyle, flex: 1 }}
+                  type="text"
+                  value={popupKortlank}
+                  onChange={(e) => {
+                    setPopupKortlank(e.target.value);
+                    setCopiedShortLink(false);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="pa-btn"
+                  onClick={() => setPopupKortlank(createShortLinkCode())}
+                >
+                  Ny kortlänk
+                </button>
+                <button
+                  type="button"
+                  className="pa-btn"
+                  onClick={() => {
+                    if (typeof navigator !== "undefined" && navigator.clipboard && popupKortlank) {
+                      void navigator.clipboard.writeText(popupKortlank);
+                    }
+                    setCopiedShortLink(true);
+                  }}
+                >
+                  {copiedShortLink ? "Kopierad" : "Kopiera"}
+                </button>
+              </div>
+            </div>
+
+            {/* Kort citat eller notering */}
+            <div style={fieldBoxStyle}>
+              <label style={cardLabelStyle}>Kort citat eller notering</label>
+              <textarea
+                style={{ ...thickTextareaStyle, minHeight: "64px" }}
+                value={popupCitat}
+                placeholder="Kort citat eller notering..."
+                onChange={(e) => setPopupCitat(e.target.value)}
+              />
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "flex-end",
+                gap: "8px",
+                borderTop: "1px solid #e5e7eb",
+                paddingTop: "12px",
+              }}
+            >
+              <button type="button" className="pa-btn" onClick={closeSourcePopup}>
+                Avbryt
+              </button>
+              <button
+                type="button"
+                className="pa-btn"
+                style={activeDarkBtnStyle}
+                onClick={handleSaveSourcePopup}
+              >
+                Spara källa &amp; dokument
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );

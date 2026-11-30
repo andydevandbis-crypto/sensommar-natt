@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Topbar } from "@/components/Topbar";
 import { getSupabase, supabaseConfigError } from "@/lib/supabaseClient";
@@ -11,12 +11,23 @@ type FilterMode = "all" | "open" | "high" | "done";
 const MISSION_TEXT =
   "Uppdrag: Hitta Yvonne Margareta Vibergs fader. Metod: Kartlägg kluster 2 för att se vart grenarna binder ihop släkten. På så sätt så kan vi förhoppningsvis utröna om det finns nära släkt som har kännedom om misstänkt fader.";
 
-const DEFAULT_ACTIVITY_LIMIT = 5;
+const MAX_RECENT_ACTIVITIES = 5;
+
+function formatNow(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  const hh = String(now.getHours()).padStart(2, "0");
+  const mm = String(now.getMinutes()).padStart(2, "0");
+  return `${y}-${m}-${d} ${hh}:${mm}`;
+}
 
 export default function OverviewClient({ initial }: { initial: OverviewData }) {
   const [project, setProject] = useState<ProjectRow | null>(initial.project);
   const [clusters, setClusters] = useState<ClusterRow[]>(initial.clusters);
   const [persons, setPersons] = useState<PersonRow[]>(initial.persons);
+  const [personCount, setPersonCount] = useState<number>(initial.persons.length);
   const [todos, setTodos] = useState<TodoRow[]>(initial.todos);
   const [feed, setFeed] = useState<ActivityRow[]>(initial.feed);
   const [filter, setFilter] = useState<FilterMode>("all");
@@ -25,25 +36,97 @@ export default function OverviewClient({ initial }: { initial: OverviewData }) {
   const [category, setCategory] = useState<"dna" | "kallor" | "trad" | "personakter" | "ovrigt">("dna");
   const [due, setDue] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(initial.error);
-  const [showAllActivities, setShowAllActivities] = useState(false);
 
-  const activities = useMemo(() => feed.filter((x) => x.kind === "activity"), [feed]);
+  useEffect(() => {
+    let active = true;
+    const sb = getSupabase();
+    if (!sb) return;
+
+    (async () => {
+      const { count, error } = await sb
+        .from("potatiskord_personakter")
+        .select("*", { count: "exact", head: true });
+
+      if (!active) return;
+      if (!error && typeof count === "number") {
+        setPersonCount(count);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const sb = getSupabase();
+    if (!sb) return;
+
+    (async () => {
+      const { data, error } = await sb
+        .from("potatiskord_activity")
+        .select("id, logged_at, message, kind")
+        .order("logged_at", { ascending: false });
+
+      if (!active) return;
+      if (!error && Array.isArray(data)) {
+        setFeed(data as ActivityRow[]);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const logActivity = async (message: string, kind: "activity" | "alert" | "alert_ok" = "activity") => {
+    const logged_at = formatNow();
+    const tempRow: ActivityRow = {
+      id: Date.now(),
+      logged_at,
+      message,
+      kind,
+    };
+
+    setFeed((prev) => [tempRow, ...prev]);
+
+    const sb = getSupabase();
+    if (!sb) return;
+
+    const { data, error } = await sb
+      .from("potatiskord_activity")
+      .insert({ logged_at, message, kind })
+      .select("id, logged_at, message, kind")
+      .single();
+
+    if (!error && data) {
+      setFeed((prev) => prev.map((x) => (x.id === tempRow.id ? (data as ActivityRow) : x)));
+    }
+  };
+
+  const activities = useMemo(
+    () =>
+      feed
+        .filter((x) => x.kind === "activity")
+        .sort((a, b) => (b.logged_at || "").localeCompare(a.logged_at || "")),
+    [feed]
+  );
+
   const alerts = useMemo(() => feed.filter((x) => x.kind === "alert" || x.kind === "alert_ok"), [feed]);
 
-  const visibleActivities = useMemo(() => {
-    if (showAllActivities) return activities;
-    return activities.slice(0, DEFAULT_ACTIVITY_LIMIT);
-  }, [activities, showAllActivities]);
+  const recentActivities = useMemo(
+    () => activities.slice(0, MAX_RECENT_ACTIVITIES),
+    [activities]
+  );
 
   const counts = useMemo(() => {
     const all = todos.length;
     const done = todos.filter((t) => t.done).length;
     const open = all - done;
     const high = todos.filter((t) => t.priority === "high" && !t.done).length;
-    const knownClusters = clusters.filter((c) => c.status.toLowerCase().includes("känd")).length;
-    const openClusters = Math.max(0, clusters.length - knownClusters);
-    return { all, done, open, high, knownClusters, openClusters };
-  }, [todos, clusters]);
+    return { all, done, open, high };
+  }, [todos]);
 
   const visibleTodos = useMemo(() => {
     if (filter === "open") return todos.filter((t) => !t.done);
@@ -70,6 +153,7 @@ export default function OverviewClient({ initial }: { initial: OverviewData }) {
     setTodos((prev) => [row, ...prev]);
     setTitle("");
     setDue("");
+    await logActivity(`Nytt uppdrag: ${clean}`, "activity");
   };
 
   const toggleTodo = async (row: TodoRow) => {
@@ -85,6 +169,10 @@ export default function OverviewClient({ initial }: { initial: OverviewData }) {
       return;
     }
     setTodos((prev) => prev.map((t) => (t.id === row.id ? { ...t, done: nextDone } : t)));
+    await logActivity(
+      nextDone ? `Klarmarkerade uppdrag: ${row.title}` : `Återöppnade uppdrag: ${row.title}`,
+      "activity"
+    );
   };
 
   const deleteTodo = async (id: number) => {
@@ -93,12 +181,14 @@ export default function OverviewClient({ initial }: { initial: OverviewData }) {
       setErrorMsg(supabaseConfigError());
       return;
     }
+    const target = todos.find((t) => t.id === id);
     const { error } = await sb.from("potatiskord_todos").delete().eq("id", id);
     if (error) {
       setErrorMsg(error.message);
       return;
     }
     setTodos((prev) => prev.filter((t) => t.id !== id));
+    await logActivity(`Tog bort uppdrag: ${target?.title ?? `id ${id}`}`, "activity");
   };
 
   return (
@@ -129,34 +219,13 @@ export default function OverviewClient({ initial }: { initial: OverviewData }) {
             <div className="ov-hero-eyebrow">Uppdrag</div>
             <h1 className="ov-hero-title">{project?.name ?? "—"}</h1>
             <p className="ov-hero-brief">{MISSION_TEXT}</p>
-            <div className="ov-hero-meta">
-              <div><span>Start</span><b>{project?.start_date ?? "—"}</b></div>
-              <div><span>Ansvarig</span><b>{project?.owner ?? "—"}</b></div>
-              <div><span>Testperson</span><b>{project?.test_person_short ?? "—"}</b></div>
-              <div><span>Källor</span><b>{project?.source_platform ?? "—"}</b></div>
-            </div>
           </section>
 
           <div className="ov-stats">
             <div className="ov-stat">
               <div className="ov-stat-label">Personakter</div>
-              <div className="ov-stat-value">{persons.length}</div>
-              <div className="ov-stat-sub">{project?.verified_persons ?? 0} verifierad</div>
-            </div>
-            <div className="ov-stat">
-              <div className="ov-stat-label">Källor</div>
-              <div className="ov-stat-value">{project?.sources_count ?? 0}</div>
-              <div className="ov-stat-sub">{project?.sources_with_docs ?? 0} med dokument</div>
-            </div>
-            <div className="ov-stat">
-              <div className="ov-stat-label">DNA-kluster</div>
-              <div className="ov-stat-value">{clusters.length}</div>
-              <div className="ov-stat-sub">{counts.knownClusters} känd · {counts.openClusters} öppna</div>
-            </div>
-            <div className="ov-stat">
-              <div className="ov-stat-label">Trädspår</div>
-              <div className="ov-stat-value">{project?.tree_tracks ?? 0}</div>
-              <div className="ov-stat-sub">{project?.connected_tracks ?? 0} sammankopplade</div>
+              <div className="ov-stat-value">{personCount}</div>
+              <div className="ov-stat-sub">Aktiva i projektet</div>
             </div>
             <div className="ov-stat">
               <div className="ov-stat-label">Öppna uppdrag</div>
@@ -164,9 +233,9 @@ export default function OverviewClient({ initial }: { initial: OverviewData }) {
               <div className="ov-stat-sub">{counts.high} hög prio</div>
             </div>
             <div className="ov-stat">
-              <div className="ov-stat-label">Hypoteser</div>
-              <div className="ov-stat-value">{project?.hypotheses_count ?? 0}</div>
-              <div className="ov-stat-sub">Under utredning</div>
+              <div className="ov-stat-label">Aktiviteter</div>
+              <div className="ov-stat-value">{activities.length}</div>
+              <div className="ov-stat-sub">{counts.done} klara uppdrag</div>
             </div>
           </div>
 
@@ -227,7 +296,7 @@ export default function OverviewClient({ initial }: { initial: OverviewData }) {
             )}
           </section>
 
-          {activities.length > 0 && (
+          {recentActivities.length > 0 && (
             <section className="ov-section">
               <div className="ov-section-head">
                 <div className="ov-section-num">02</div>
@@ -236,29 +305,17 @@ export default function OverviewClient({ initial }: { initial: OverviewData }) {
 
               <details className="ov-activity-dropdown" open>
                 <summary className="ov-activity-summary" style={{ cursor: "pointer", listStyle: "none", display: "flex", alignItems: "center", gap: "8px", marginBottom: "10px" }}>
-                  <span>Visa / dölj senaste aktivitet ({activities.length})</span>
+                  <span>Visa / dölj senaste aktivitet ({recentActivities.length})</span>
                 </summary>
 
                 <ul className="ov-activity">
-                  {visibleActivities.map((a) => (
+                  {recentActivities.map((a) => (
                     <li key={a.id}>
                       <time>{a.logged_at}</time>
                       <span>{a.message}</span>
                     </li>
                   ))}
                 </ul>
-
-                {activities.length > DEFAULT_ACTIVITY_LIMIT && (
-                  <div style={{ marginTop: "10px" }}>
-                    <button
-                      type="button"
-                      className="ov-filter-btn"
-                      onClick={() => setShowAllActivities((prev) => !prev)}
-                    >
-                      {showAllActivities ? `Visa färre (${DEFAULT_ACTIVITY_LIMIT})` : `Visa alla (${activities.length})`}
-                    </button>
-                  </div>
-                )}
               </details>
             </section>
           )}
